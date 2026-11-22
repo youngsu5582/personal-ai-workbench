@@ -159,7 +159,7 @@
       "id": 4,
       "type": "stat",
       "title": "진행 중인 Provider 호출",
-      "description": "긁는 순간 돌고 있던 호출 수. 누적이 아니다. 동시 호출은 워커의 batchSize 를 넘지 않는다.",
+      "description": "긁는 순간 돌고 있던 호출 수. 누적이 아니다. 동시 호출은 워커의 maxConcurrency 를 넘지 않는다.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
