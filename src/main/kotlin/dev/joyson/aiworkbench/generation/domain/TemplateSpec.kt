@@ -34,10 +34,20 @@ data class TemplateSpec(
     val inputFileCount: Int = 0,
     /** 실행 요청이 모델을 주지 않을 때 쓰는 모델. 없으면 실행할 때마다 골라야 한다. */
     val model: String? = null,
+    /**
+     * 작업 이름의 틀. 실행할 때 [option] 과 같은 변수로 채워 작업에 남기고([jobNameOf]), 작업 내역의 제목과 검색에 쓴다.
+     * 없으면 작업 내역은 템플릿 이름으로 보인다. 옵션에 없는 변수는 채울 값이 없어 쓸 수 없다.
+     */
+    val jobName: String? = null,
 ) {
     init {
         require(option.acceptsInputFiles(inputFileCount)) { "이 옵션은 실행 때 파일 ${inputFileCount}개를 받을 수 없다" }
         require(model == null || model.isNotBlank()) { "기본 모델을 비우려면 필드를 빼야 한다" }
+        require(jobName == null || jobName.isNotBlank()) { "작업 이름을 비우려면 필드를 빼야 한다" }
+        jobName?.let { name ->
+            val unknown = VARIABLE.findAll(name).map { it.groupValues[1] }.toSet() - variables
+            require(unknown.isEmpty()) { "작업 이름에는 옵션에 있는 변수만 쓸 수 있다: 없는 변수 $unknown" }
+        }
     }
 
     /** 글 필드에 나오는 변수 이름. 처음 나온 순서다. 저장하지 않고 [option] 에서 매번 읽는다. */
@@ -62,9 +72,26 @@ data class TemplateSpec(
             .withInputFiles(files)
     }
 
-    private companion object {
+    /**
+     * [jobName] 을 [values] 로 채운 작업 이름. 틀이 없거나 채운 결과가 비면 `null` 이다.
+     *
+     * 값은 [fill] 을 통과한 것이어야 한다. 목록의 한 줄이라 줄바꿈 · 연속 공백을 한 칸으로 줄이고,
+     * [MAX_JOB_NAME_LENGTH] 자를 넘으면 자른다 — 표시용 값 때문에 실행을 거절하지 않는다.
+     */
+    fun jobNameOf(values: Map<String, String>): String? {
+        val filled = VARIABLE.replace(jobName ?: return null) { values.getValue(it.groupValues[1]) }
+            .replace(WHITESPACE, " ").trim()
+        if (filled.isEmpty()) return null
+        return if (filled.length > MAX_JOB_NAME_LENGTH) filled.take(MAX_JOB_NAME_LENGTH) + "…" else filled
+    }
+
+    companion object {
+        /** 채운 작업 이름의 최대 길이. 넘으면 잘라 `…` 를 붙인다. */
+        const val MAX_JOB_NAME_LENGTH = 100
+
         /** 이름은 영문자 또는 밑줄로 시작하고 영문자 · 숫자 · 밑줄만 쓴다. 중괄호 안에 공백을 두지 않는다. */
-        val VARIABLE = Regex("\\{\\{([a-zA-Z_][a-zA-Z0-9_]*)}}")
+        private val VARIABLE = Regex("\\{\\{([a-zA-Z_][a-zA-Z0-9_]*)}}")
+        private val WHITESPACE = Regex("\\s+")
     }
 }
 

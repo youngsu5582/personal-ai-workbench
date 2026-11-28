@@ -1,8 +1,6 @@
 package dev.joyson.aiworkbench.generation.domain
 
 import org.springframework.data.jpa.repository.Modifying
-import org.springframework.data.domain.Pageable
-import org.springframework.data.domain.Slice
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.Repository
 import org.springframework.data.repository.query.Param
@@ -17,9 +15,7 @@ interface GenerationJobRepository : Repository<GenerationJob, Long> {
 
     fun findByUuid(uuid: UUID): GenerationJob?
 
-    fun findByWorkspaceUuidOrderByIdDesc(workspaceUuid: UUID, pageable: Pageable): Slice<GenerationJob>
-
-    /** 결과 파일 목록이 가리키는 작업을 한 번에 읽는다. 순서는 지키지 않는다. */
+    /** 고른 작업을 식별자로 한 번에 읽는다. 순서는 지키지 않는다 — 고른 순서는 부르는 쪽이 맞춘다. */
     fun findAllByIdIn(ids: Collection<Long>): List<GenerationJob>
 
     /**
