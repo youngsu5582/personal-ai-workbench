@@ -16,7 +16,7 @@ import { RatioPicker, TypePicker } from "./template-pickers";
 import { TemplatePreview } from "./template-preview";
 import {
   MAX_ATTACHMENTS, MAX_IMAGES, QUALITIES, RESOLUTIONS, TYPE_LABEL, TYPE_TONE,
-  type FileSource, type ImageSize, type JobType, type Template, type TemplateOption, variableNames,
+  type FileSource, type ImageSize, type JobType, type Template, type TemplateOption, segments, variableNames,
 } from "./template-model";
 
 type Props = {
@@ -51,6 +51,7 @@ export function TemplateEditor({ token, workspace, template, onSaved, onCancel }
   const [style, setStyle] = useState(template?.option.style ?? "");
   const [models, setModels] = useState<Model[]>([]);
   const [model, setModel] = useState(template?.model ?? "");
+  const [jobName, setJobName] = useState(template?.jobName ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
@@ -81,6 +82,8 @@ export function TemplateEditor({ token, workspace, template, onSaved, onCancel }
   // 글은 고정 첨부와 합쳐 상한을 넘지 않게 한다. 화면에 고정 첨부 칸은 없지만 API 로 정한 것이 남아 있을 수 있다.
   const textLimit = Math.max(0, MAX_ATTACHMENTS - (template?.type === "text-generate" ? template.option.attachments?.length ?? 0 : 0));
   const count = type === "image-generate" || type === "text-generate" ? inputFileCount : 0;
+  // 목록에 보일 이름은 옵션의 변수로만 채운다. 서버도 같은 규칙으로 거절하지만, 고치는 자리에서 바로 알린다.
+  const unknownInJobName = variableNames(jobName).filter(name => !variables.includes(name));
 
   async function attach(file: File | null) {
     if (!file) return;
@@ -99,7 +102,7 @@ export function TemplateEditor({ token, workspace, template, onSaved, onCancel }
     try {
       const result = await request<Template>(token, creating ? "/api/templates" : `/api/templates/${template.uuid}`, workspace, {
         method: creating ? "POST" : "PUT",
-        body: JSON.stringify({ name: name.trim(), option, inputFileCount: count, ...(model ? { model } : {}) }),
+        body: JSON.stringify({ name: name.trim(), option, inputFileCount: count, ...(model ? { model } : {}), ...(jobName.trim() ? { jobName: jobName.trim() } : {}) }),
       });
       onSaved(result);
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
@@ -109,7 +112,7 @@ export function TemplateEditor({ token, workspace, template, onSaved, onCancel }
     <PageHeader eyebrow="Template" title={creating ? "템플릿 만들기" : "템플릿 수정"} description="자주 하는 생성 요청을 저장하고, 실행할 때 변수만 채워요."
       actions={<>
         <Button onClick={onCancel}>취소</Button>
-        <Button type="submit" variant="primary" disabled={busy || (type === "audio-generate" && !voice)}>{busy ? "저장 중…" : "템플릿 저장"}</Button>
+        <Button type="submit" variant="primary" disabled={busy || (type === "audio-generate" && !voice) || unknownInJobName.length > 0}>{busy ? "저장 중…" : "템플릿 저장"}</Button>
       </>} />
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <Card className="flex flex-col gap-6 p-6">
@@ -157,6 +160,20 @@ export function TemplateEditor({ token, workspace, template, onSaved, onCancel }
             ? "이번에 시킬 일이에요. 실행마다 바뀌는 부분은 {{request}}처럼 변수로 두세요."
             : "만들 이미지를 설명해요. 실행마다 바뀌는 부분은 {{content}}처럼 변수로 두세요."}
           placeholder={type === "text-generate" ? "예: {{request}}" : "예: 블로그 썸네일을 만들어 주세요. 스타일: {{style}}\n글 내용: {{content}}"} />}
+
+        <Field label="목록에 보일 이름" htmlFor="template-job-name" optional
+          hint={variables.length
+            ? <>작업 내역의 제목이 되고, 이 이름으로 찾아요. 실행마다 다른 변수를 넣으면 실행끼리 구별돼요. 쓸 수 있는 변수: {variables.map(v => <code key={v} className="mx-0.5 font-mono">{`{{${v}}}`}</code>)}</>
+            : "작업 내역의 제목이 되고, 이 이름으로 찾아요. 이 템플릿은 변수가 없어 실행마다 같은 이름이 돼요."}
+          error={unknownInJobName.length > 0 && `이 템플릿에 없는 변수예요: ${unknownInJobName.map(v => `{{${v}}}`).join(", ")}`}>
+          <Input id="template-job-name" value={jobName} maxLength={255} onChange={e => setJobName(e.target.value)}
+            placeholder={variables.length ? `예: ${name.trim() || "요약"} · {{${variables[0]}}}` : "예: 블로그 요약"} aria-invalid={unknownInJobName.length > 0} />
+          {unknownInJobName.length === 0 && <p className="m-0 text-xs text-muted-foreground">
+            실행하면 작업 내역에 이렇게 보여요: <strong className="font-medium text-foreground [overflow-wrap:anywhere]">{jobName.trim()
+              ? segments(jobName.trim()).map(part => part.variable ? `(${part.variable} 값)` : part.text).join("")
+              : name.trim() || "템플릿 이름"}</strong>
+          </p>}
+        </Field>
 
         {type === "text-generate" && <Field label="실행할 때 받을 파일"
           hint={textLimit < 1

@@ -74,6 +74,35 @@ test("템플릿을 만들고 수정한 뒤 변수와 함께 실행한다", async
   await expect(page.getByText("아직 템플릿이 없어요")).toBeVisible();
 });
 
+test("템플릿의 목록에 보일 이름은 옵션의 변수만 쓰게 하고 미리 보인 뒤 함께 저장한다", async ({ page }) => {
+  let saved: Record<string, unknown> | null = null;
+  await page.route("**/auth/handoff", r => r.fulfill({ json: { accessToken: "test-token" } }));
+  await page.route("**/api/services", r => r.fulfill({ json: [{ uuid: "a", name: "서비스 A", isDefault: true }] }));
+  await page.route("**/api/usage**", r => r.fulfill({ json: { calls: 0, succeededCalls: 0, failedCalls: 0, costUsd: null, costComplete: true, byModel: [] } }));
+  await page.route("**/api/models?**", r => r.fulfill({ json: { models: [{ id: "model-a", provider: "Example" }] } }));
+  await page.route("**/api/jobs?**", r => r.fulfill({ json: { items: [], hasNext: false } }));
+  await page.route("**/api/templates**", r => {
+    if (r.request().method() === "GET") return r.fulfill({ json: [] });
+    saved = r.request().postDataJSON();
+    return r.fulfill({ status: 201, json: { ...textTemplate("t1", "블로그 · 메타데이터", "{{title}} 의 메타데이터"), jobName: saved!.jobName } });
+  });
+  await page.goto("/?login=success");
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
+  await page.getByRole("button", { name: "템플릿 만들기" }).click();
+  await page.getByLabel("템플릿 이름").fill("블로그 · 메타데이터");
+  await page.getByRole("textbox", { name: "프롬프트", exact: true }).fill("{{title}} 의 메타데이터를 제안해 주세요.");
+
+  const jobName = page.getByRole("textbox", { name: /^목록에 보일 이름/ });
+  await expect(page.getByText("실행하면 작업 내역에 이렇게 보여요: 블로그 · 메타데이터")).toBeVisible();
+  await jobName.fill("메타데이터 · {{slug}}");
+  await expect(page.getByText("이 템플릿에 없는 변수예요: {{slug}}")).toBeVisible();
+  await expect(page.getByRole("button", { name: "템플릿 저장", exact: true })).toBeDisabled();
+  await jobName.fill("메타데이터 · {{title}}");
+  await expect(page.getByText("실행하면 작업 내역에 이렇게 보여요: 메타데이터 · (title 값)")).toBeVisible();
+  await page.getByRole("button", { name: "템플릿 저장", exact: true }).click();
+  await expect.poll(() => saved?.jobName).toBe("메타데이터 · {{title}}");
+});
+
 test("실행 접수 중 서비스를 바꾸면 이전 서비스의 작업으로 이동하지 않는다", async ({ page }) => {
   let release!: () => void;
   let notify!: () => void;

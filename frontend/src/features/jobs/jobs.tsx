@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp, FileText, ImageOff, ListChecks, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp, FileText, ImageOff, ListChecks, RefreshCw, Search } from "lucide-react";
 import { request, type Job, type JobList } from "../../api";
 import { AuthenticatedAudio, AuthenticatedImage, fileNameOf } from "../../shared/authenticated-media";
 import { fileFacts } from "../../shared/file-facts";
@@ -10,7 +10,9 @@ import { duration, TaskTiming } from "./task-timing";
 import { Button } from "../../shared/ui/button";
 import { cn } from "../../shared/ui/cn";
 import { EmptyState } from "../../shared/ui/empty-state";
+import { Input } from "../../shared/ui/field";
 import { PageHeader } from "../../shared/ui/page-header";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../shared/ui/select";
 import { Badge, Card, CardTitle } from "../../shared/ui/surface";
 
 type Props = { token: string; workspace: string };
@@ -35,6 +37,14 @@ function summary(job: Job) {
   if (questions.length) return questions.map(q => q.instructions).join(" · ");
   return `${labels[job.type] || job.type} 작업`;
 }
+/** 작업이 온 템플릿의 이름. 지운 템플릿은 이름을 읽을 수 없어 그렇게 부른다. 직접 요청이면 `null`. */
+const templateLabel = (job: Job) => job.template ? job.template.name ?? "삭제된 템플릿" : null;
+/** 목록의 제목. 작업 이름 → 템플릿 이름 → 요청 한 줄 순서다 — 같은 템플릿의 요청은 앞부분이 같아 요청만으로는 구별되지 않는다. */
+const titleOf = (job: Job) => job.name ?? job.template?.name ?? summary(job);
+/** 템플릿 선택의 "모두". 목록 선택은 빈 문자열을 값으로 받지 않는다. */
+const ALL_TEMPLATES = "all";
+/** 서버의 검색어 상한과 같다. */
+const MAX_QUERY_LENGTH = 100;
 /**
  * 작업의 상태를 배지 하나로 말한다. 처리 종료는 성공이 아니라서, 끝난 작업은 결과마다 세어 성공 · 일부 실패 · 실패로 가른다.
  * 개수는 결과가 둘 이상일 때만 붙인다 — 하나뿐이면 배지가 이미 전부를 말한다.
@@ -198,14 +208,35 @@ export function JobsPanel({ token, workspace, initialSelected }: Props & { initi
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [templateFilter, setTemplateFilter] = useState(ALL_TEMPLATES);
+  const [templates, setTemplates] = useState<{ uuid: string; name: string }[]>([]);
+  // 칠 때마다 묻지 않고 멈춘 뒤에 묻는다. 조건이 바뀌면 첫 쪽부터 본다.
+  useEffect(() => {
+    const id = setTimeout(() => { setSearch(query.trim()); setPage(0); }, 300);
+    return () => clearTimeout(id);
+  }, [query]);
+  // 거르기는 거드는 기능이라, 템플릿 목록을 못 불러오면 선택 상자만 숨긴다.
+  useEffect(() => {
+    let active = true;
+    request<{ uuid: string; name: string }[]>(token, "/api/templates", workspace)
+      .then(value => { if (active) setTemplates(value); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [token, workspace]);
   useEffect(() => {
     let active = true;
     setError(""); setList(null);
-    request<JobList>(token, `/api/jobs?page=${page}&size=20`, workspace)
+    const params = new URLSearchParams({ page: String(page), size: "20" });
+    if (search) params.set("q", search);
+    if (templateFilter !== ALL_TEMPLATES) params.set("template", templateFilter);
+    request<JobList>(token, `/api/jobs?${params}`, workspace)
       .then(value => { if (active) setList(value); })
       .catch(e => { if (active) setError(message(e)); });
     return () => { active = false; };
-  }, [token, workspace, page, version]);
+  }, [token, workspace, page, version, search, templateFilter]);
+  const filtered = search !== "" || templateFilter !== ALL_TEMPLATES;
   useEffect(() => {
     if (!selected) return;
     let active = true;
@@ -227,7 +258,7 @@ export function JobsPanel({ token, workspace, initialSelected }: Props & { initi
 
   if (selected) return <div>
     <Button variant="ghost" size="sm" className="-ml-2.5 mb-4 text-muted-foreground" onClick={() => { setSelected(null); setJob(null); setError(""); }}><ArrowLeft aria-hidden="true" />작업 내역</Button>
-    <PageHeader eyebrow="Job details" title="작업 상세" description="실행 결과와 요청 정보를 확인하세요." actions={refresh} />
+    <PageHeader eyebrow="Job details" title={job?.name ?? job?.template?.name ?? "작업 상세"} description="실행 결과와 요청 정보를 확인하세요." actions={refresh} />
     {error ? <p role="alert" className={alertClass}>{error}</p> : !job ? <p className={loadingClass}>작업을 불러오는 중이에요.</p> :
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(260px,1fr)]">
         <Card className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
@@ -254,6 +285,7 @@ export function JobsPanel({ token, workspace, initialSelected }: Props & { initi
           <CardTitle>작업 정보</CardTitle>
           <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13px]">
             <dt className="text-muted-foreground">유형</dt><dd className="m-0 text-right text-foreground">{labels[job.type] || job.type}</dd>
+            {templateLabel(job) && <><dt className="text-muted-foreground">템플릿</dt><dd className="m-0 text-right text-foreground [overflow-wrap:anywhere]">{templateLabel(job)}</dd></>}
             <dt className="text-muted-foreground">모델</dt><dd className="m-0 text-right font-mono text-xs text-foreground [overflow-wrap:anywhere]">{job.model}</dd>
             <dt className="text-muted-foreground">요청 시각</dt><dd className="m-0 text-right text-foreground">{date(job.createdAt)}</dd>
             {finishedAtOf(job) && <><dt className="text-muted-foreground">완료 시각</dt><dd className="m-0 text-right text-foreground">{date(finishedAtOf(job)!)}</dd>
@@ -268,19 +300,40 @@ export function JobsPanel({ token, workspace, initialSelected }: Props & { initi
 
   return <div>
     <PageHeader eyebrow="Activity" title="작업 내역" description="현재 서비스에서 요청한 작업과 결과를 확인하세요." actions={refresh} />
+    <div className="mb-4 flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 basis-60">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-subtle-foreground" aria-hidden="true" />
+          <Input type="search" aria-label="작업 이름으로 찾기" placeholder="이름으로 찾기" className="pl-8" maxLength={MAX_QUERY_LENGTH}
+            value={query} onChange={e => setQuery(e.target.value)} />
+        </div>
+        {templates.length > 0 && <Select value={templateFilter} onValueChange={value => { setTemplateFilter(value); setPage(0); }}>
+          <SelectTrigger aria-label="템플릿으로 거르기" className="w-full sm:w-60"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL_TEMPLATES}>모든 템플릿</SelectItem>
+            {templates.map(t => <SelectItem key={t.uuid} value={t.uuid}>{t.name}</SelectItem>)}
+          </SelectContent>
+        </Select>}
+      </div>
+      {search && <p className="m-0 text-xs text-muted-foreground">템플릿 없이 보낸 요청과 이름을 남기기 전의 작업은 이름이 없어 검색되지 않아요.</p>}
+    </div>
     {error ? <p role="alert" className={alertClass}>{error}</p>
       : !list ? <p className={loadingClass}>작업을 불러오는 중이에요.</p>
-      : list.items.length === 0 ? <EmptyState icon={<ListChecks />} title="작업 내역이 없어요" description="이 서비스에서 요청한 작업이 여기에 표시돼요." />
+      : list.items.length === 0 ? filtered
+        ? <EmptyState icon={<Search />} title="찾는 작업이 없어요" description="검색어나 템플릿을 바꿔 보세요." />
+        : <EmptyState icon={<ListChecks />} title="작업 내역이 없어요" description="이 서비스에서 요청한 작업이 여기에 표시돼요." />
       : <div className="overflow-hidden rounded-xl border border-border bg-surface">{byDay(list.items).map(group => <section key={group.label} aria-label={group.label} className="border-b border-border last:border-b-0">
         <h2 className="m-0 border-b border-border bg-muted/60 px-4 py-1.5 text-xs font-medium text-subtle-foreground sm:px-5">{group.label}</h2>
         <div className="flex flex-col divide-y divide-border">{group.jobs.map(item => {
           const result = outcomeOf(item);
+          const title = titleOf(item);
+          const origin = templateLabel(item);
           return <button key={item.uuid} type="button" onClick={() => setSelected(item.uuid)}
             className="group m-0 flex w-full items-center gap-3 border-0 bg-transparent px-4 py-3.5 text-left sm:px-5 text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring">
             <JobThumb job={item} />
             <span className="flex min-w-0 flex-1 flex-col">
-              <strong className="truncate text-[13px] font-medium">{summary(item)}</strong>
-              <small className="text-xs text-muted-foreground [overflow-wrap:anywhere] sm:truncate">{labels[item.type] || item.type}{item.inputs.length > 0 && ` · ${inputHeading(item.type)} ${inputCount(item.type, item.inputs.length)}`}<span className="hidden sm:inline"> · <span className="font-mono">{item.model}</span></span> · <time dateTime={item.createdAt} title={date(item.createdAt)}>{timeOf(item.createdAt)}</time>{result.count && <span className="sm:hidden"> · {result.count}</span>}</small>
+              <strong className="truncate text-[13px] font-medium">{title}</strong>
+              <small className="text-xs text-muted-foreground [overflow-wrap:anywhere] sm:truncate">{origin && origin !== title && `${origin} · `}{labels[item.type] || item.type}{item.inputs.length > 0 && ` · ${inputHeading(item.type)} ${inputCount(item.type, item.inputs.length)}`}<span className="hidden sm:inline"> · <span className="font-mono">{item.model}</span></span> · <time dateTime={item.createdAt} title={date(item.createdAt)}>{timeOf(item.createdAt)}</time>{result.count && <span className="sm:hidden"> · {result.count}</span>}</small>
             </span>
             <span className="flex shrink-0 flex-col items-end gap-1">
               <Badge tone={result.tone} shape="pill">{result.label}</Badge>

@@ -44,6 +44,7 @@ async function prepare(page: Page) {
   }));
   await page.route("**/api/jobs/job-a", route => route.fulfill({ json: job }));
   await page.route("**/api/models?**", route => route.fulfill({ json: { models: [{ id: "example-model", provider: "example" }] } }));
+  await page.route("**/api/templates", route => route.fulfill({ json: [] }));
   await page.goto("/?login=success");
 }
 
@@ -164,6 +165,55 @@ test("작업 내역은 날짜로 묶고 상태를 결과 수로 가른 배지 �
   await expect(single).toContainText("성공");
   await expect(single).not.toContainText("/ 1");
   await expect(page.getByText("처리 종료")).toHaveCount(0);
+});
+
+test("작업 내역은 작업 이름 · 템플릿 이름을 제목으로 보이고 이름과 템플릿으로 찾는다", async ({ page }) => {
+  await prepare(page);
+  const named = { ...job, uuid: "job-n", option: { type: "text-generate", prompt: "다음 기술 블로그 포스트에 맞는 메타데이터를 제안해주세요." },
+    name: "메타데이터 · TLS 는 어떻게 HTTPS 를 지키나", template: { uuid: "t-meta", name: "블로그 · 메타데이터" } };
+  const unnamed = { ...job, uuid: "job-u", option: { type: "text-generate", prompt: "다음 한국어 블로그 글을 영어로 번역해 주세요." },
+    name: null, template: { uuid: "t-trans", name: "블로그 · 번역" } };
+  const removed = { ...job, uuid: "job-d", option: { type: "text-generate", prompt: "지운 템플릿의 요청" }, name: null, template: { uuid: "t-gone", name: null } };
+  const queries: URLSearchParams[] = [];
+  await page.route("**/api/templates", route => route.fulfill({ json: [{ uuid: "t-meta", name: "블로그 · 메타데이터" }, { uuid: "t-trans", name: "블로그 · 번역" }] }));
+  await page.route("**/api/jobs?**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    queries.push(params);
+    const items = params.get("template") ? [] : params.get("q") ? [named] : [named, unnamed, removed, job];
+    return route.fulfill({ json: { items, hasNext: false } });
+  });
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "작업 내역", exact: true }).click();
+
+  await expect(page.getByRole("button", { name: /^메타데이터 · TLS 는 어떻게 HTTPS 를 지키나 블로그 · 메타데이터 · 텍스트/ })).toBeVisible();
+  // 이름 틀이 없으면 템플릿 이름이 제목이고, 같은 이름을 둘째 줄에 다시 쓰지 않는다.
+  const byTemplate = page.getByRole("button", { name: /^블로그 · 번역 텍스트/ });
+  await expect(byTemplate).toBeVisible();
+  await expect(byTemplate).not.toContainText("블로그 · 번역 · 블로그 · 번역");
+  await expect(page.getByRole("button", { name: /^지운 템플릿의 요청 삭제된 템플릿 · 텍스트/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^예시 요청 텍스트/ })).toBeVisible();
+
+  await page.getByRole("searchbox", { name: "작업 이름으로 찾기" }).fill("  TLS ");
+  await expect(page.getByText(/검색되지 않아요/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /예시 요청/ })).toHaveCount(0);
+  expect(queries.at(-1)?.get("q")).toBe("TLS");
+  expect(queries.at(-1)?.get("page")).toBe("0");
+
+  await page.getByRole("combobox", { name: "템플릿으로 거르기" }).click();
+  await page.getByRole("option", { name: "블로그 · 번역", exact: true }).click();
+  await expect(page.getByText("찾는 작업이 없어요")).toBeVisible();
+  expect(queries.at(-1)?.get("template")).toBe("t-trans");
+  expect(queries.at(-1)?.get("q")).toBe("TLS");
+});
+
+test("작업 상세는 작업 이름을 머리에, 템플릿을 작업 정보에 보인다", async ({ page }) => {
+  await prepare(page);
+  const named = { ...job, name: "메타데이터 · TLS 는 어떻게 HTTPS 를 지키나", template: { uuid: "t-meta", name: "블로그 · 메타데이터" } };
+  await page.route("**/api/jobs?**", route => route.fulfill({ json: { items: [named], hasNext: false } }));
+  await page.route("**/api/jobs/job-a", route => route.fulfill({ json: named }));
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "작업 내역", exact: true }).click();
+  await page.getByRole("button", { name: /메타데이터 · TLS/ }).click();
+  await expect(page.getByRole("heading", { name: "메타데이터 · TLS 는 어떻게 HTTPS 를 지키나" })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: "블로그 · 메타데이터" })).toBeVisible();
 });
 
 test("글 생성의 오디오 첨부는 첨부 파일로 세고 오디오로 그린다", async ({ page }) => {
