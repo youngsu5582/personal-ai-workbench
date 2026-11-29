@@ -23,6 +23,10 @@ import java.time.Instant
 fun downloadFileNameOf(sha256: String, mimeType: String): String =
     "$sha256.${MimeTypes.extensionOf(mimeType)}"
 
+/** 썸네일을 받는 쪽이 저장할 이름. 원본의 해시로 짓되, 원본 이름과 겹치지 않게 쓰임새를 붙인다. */
+fun thumbnailFileNameOf(sha256: String, mimeType: String): String =
+    "$sha256-thumbnail.${MimeTypes.extensionOf(mimeType)}"
+
 /**
  * 만들어진 결과물 한 개. 바이트 대신 보관소 위치와 메타데이터를 기록한다.
  *

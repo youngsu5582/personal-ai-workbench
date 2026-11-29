@@ -57,7 +57,15 @@ class GeneratedFileController(
 
     @GetMapping("/{sha256}")
     fun download(scope: WorkspaceContext, @PathVariable @Pattern(regexp = "[0-9a-f]{64}") sha256: String): ResponseEntity<*> =
-        when (val download = generatedFileService.download(sha256, scope.workspaceUuid)) {
+        respond(generatedFileService.download(sha256, scope.workspaceUuid))
+
+    /** 격자에 그릴 작은 그림. 서명할 수 없는 보관소에서도 그릴 수 있게 원본과 같은 두 길로 내보낸다. */
+    @GetMapping("/{sha256}/thumbnail")
+    fun downloadThumbnail(scope: WorkspaceContext, @PathVariable @Pattern(regexp = "[0-9a-f]{64}") sha256: String): ResponseEntity<*> =
+        respond(generatedFileService.downloadThumbnail(sha256, scope.workspaceUuid))
+
+    private fun respond(download: FileDownload?): ResponseEntity<*> =
+        when (download) {
             null -> ResponseEntity.notFound().build<Void>()
 
             // 302 다. 301 이면 브라우저가 캐시하는데, 그 주소는 곧 만료된다.
@@ -83,5 +91,7 @@ class GeneratedFileController(
 
         /** 응답에 실을 주소. 만드는 곳이 하나여야 경로를 바꿀 때 한 군데만 고친다. */
         fun pathOf(sha256: String): String = "$BASE_PATH/$sha256"
+
+        fun thumbnailPathOf(sha256: String): String = "${pathOf(sha256)}/thumbnail"
     }
 }

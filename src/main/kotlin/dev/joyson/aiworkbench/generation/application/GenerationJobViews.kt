@@ -6,6 +6,7 @@ import dev.joyson.aiworkbench.generation.domain.DecisionAnswer
 import dev.joyson.aiworkbench.generation.domain.GeneratedDecision
 import dev.joyson.aiworkbench.generation.domain.GeneratedText
 import dev.joyson.aiworkbench.generation.domain.downloadFileNameOf
+import dev.joyson.aiworkbench.generation.domain.thumbnailFileNameOf
 import dev.joyson.aiworkbench.generation.domain.GenerationJob
 import dev.joyson.aiworkbench.generation.domain.GenerationJobProgress
 import dev.joyson.aiworkbench.generation.domain.GenerationJobTask
@@ -104,6 +105,15 @@ data class GeneratedFileView(
     val previewUrl: String?,
     /** [previewUrl] 과 같은 파일을 **저장하게** 하는 주소. 서명할 수 없는 보관소면 `null`. 수명도 같다. */
     val downloadUrl: String?,
+    /** 격자에 대신 그릴 그림. 없으면 원본으로 그린다. */
+    val thumbnail: PreviewView? = null,
+)
+
+/** 대신 그릴 그림 하나. [previewUrl] 은 원본의 것과 같은 규칙으로 서명한다 — 서명할 수 없으면 `null`. */
+data class PreviewView(
+    val width: Int,
+    val height: Int,
+    val previewUrl: String?,
 )
 
 data class OwnedFileListView(val items: List<OwnedFileView>, val hasNext: Boolean)
@@ -142,6 +152,13 @@ internal fun GeneratedFile.toView(presignedUrlIssuer: PresignedUrlIssuer?): Gene
         downloadUrl = presignedUrlIssuer
             ?.issueDownload(storageKey, downloadFileNameOf(sha256, metadata.mimeType))
             ?.toString(),
+        thumbnail = previews?.thumbnail?.let {
+            PreviewView(
+                width = it.width,
+                height = it.height,
+                previewUrl = presignedUrlIssuer?.issue(it.storageKey, thumbnailFileNameOf(sha256, it.mimeType))?.toString(),
+            )
+        },
     )
 
 internal fun GeneratedText.toView(): GeneratedTextView = GeneratedTextView(content = content)

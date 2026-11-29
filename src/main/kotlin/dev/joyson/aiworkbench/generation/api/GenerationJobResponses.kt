@@ -1,5 +1,6 @@
 package dev.joyson.aiworkbench.generation.api
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import dev.joyson.aiworkbench.generation.application.GeneratedFileView
 import dev.joyson.aiworkbench.generation.application.GenerationJobTaskView
 import dev.joyson.aiworkbench.generation.application.GenerationJobView
@@ -150,6 +151,9 @@ sealed interface FileResponse {
         val height: Int,
         override val mimeType: String,
         override val fileSize: Int,
+        /** 격자에 대신 그릴 작은 그림. 없으면 칸째 없고, 받는 쪽은 원본으로 그린다. */
+        @field:JsonInclude(JsonInclude.Include.NON_NULL)
+        val thumbnail: PreviewResponse? = null,
     ) : FileResponse
 
     data class Audio(
@@ -208,6 +212,17 @@ private fun contentOf(content: String, format: TextFormat): JsonNode = when (for
     is TextFormat.JsonSchema -> JsonMapper.shared().readTree(content)
 }
 
+/**
+ * 대신 그릴 그림. 주소 둘은 원본의 [FileResponse.url] · [FileResponse.previewUrl] 과 같은 뜻이다 —
+ * [url] 은 오래 살고 토큰이 필요하며, [previewUrl] 은 바로 그리지만 곧 만료된다.
+ */
+data class PreviewResponse(
+    val url: String,
+    val previewUrl: String?,
+    val width: Int,
+    val height: Int,
+)
+
 internal fun GeneratedFileView.toResponse(): FileResponse {
     val url = GeneratedFileController.pathOf(sha256)
     // 종류가 늘면 여기서 컴파일이 멈춘다 — 새 종류의 사실이 말없이 응답에서 빠지지 않게.
@@ -215,6 +230,9 @@ internal fun GeneratedFileView.toResponse(): FileResponse {
         is FileMetadata.Image -> FileResponse.Image(
             sha256 = sha256, url = url, previewUrl = previewUrl, downloadUrl = downloadUrl,
             width = metadata.width, height = metadata.height, mimeType = metadata.mimeType, fileSize = metadata.fileSize,
+            thumbnail = thumbnail?.let {
+                PreviewResponse(url = GeneratedFileController.thumbnailPathOf(sha256), previewUrl = it.previewUrl, width = it.width, height = it.height)
+            },
         )
         is FileMetadata.Audio -> FileResponse.Audio(
             sha256 = sha256, url = url, previewUrl = previewUrl, downloadUrl = downloadUrl,

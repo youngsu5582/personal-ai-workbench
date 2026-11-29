@@ -76,6 +76,25 @@ class JooqGeneratedFileFinder(
             }
     }
 
+    private val thumbnailKey: Field<String> =
+        DSL.field("{0} -> 'thumbnail' ->> 'storageKey'", SQLDataType.VARCHAR, GENERATED_FILES.PREVIEWS)
+    private val thumbnailMimeType: Field<String> =
+        DSL.field("{0} -> 'thumbnail' ->> 'mimeType'", SQLDataType.VARCHAR, GENERATED_FILES.PREVIEWS)
+
+    /** 같은 내용의 생성 이력 중 썸네일이 있는 것을 고른다. 칸이 생기기 전의 행은 없을 수 있다. */
+    override fun findOwnedThumbnail(sha256: String, workspaceUuid: UUID): FileLocation? =
+        dsl.select(thumbnailKey, thumbnailMimeType)
+            .from(GENERATED_FILES)
+            .join(GENERATION_JOB_TASKS).on(GENERATION_JOB_TASKS.ID.eq(GENERATED_FILES.TASK_ID))
+            .join(GENERATION_JOBS).on(GENERATION_JOBS.ID.eq(GENERATION_JOB_TASKS.JOB_ID))
+            .where(GENERATED_FILES.SHA256.eq(sha256))
+            .and(GENERATION_JOBS.WORKSPACE_UUID.eq(workspaceUuid))
+            .and(thumbnailKey.isNotNull)
+            .orderBy(GENERATED_FILES.ID)
+            .limit(1)
+            .fetchOne()
+            ?.let { (storageKey, mimeType) -> FileLocation(storageKey = storageKey!!, mimeType = mimeType!!) }
+
     /** 다음 쪽이 있는지는 한 건 더 읽어서 안다. 개수를 세는 쿼리를 따로 두지 않는다. */
     override fun findAllOwned(workspaceUuid: UUID, kind: FileKind, pageable: Pageable): Slice<OwnedFileRef> {
         val rows = dsl.select(GENERATED_FILES.ID, GENERATION_JOBS.ID)

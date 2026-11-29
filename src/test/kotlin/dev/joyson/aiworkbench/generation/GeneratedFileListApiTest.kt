@@ -4,9 +4,12 @@ import dev.joyson.aiworkbench.IntegrationTest
 import dev.joyson.aiworkbench.SharedTestConfig
 import dev.joyson.aiworkbench.auth.application.TokenService
 import dev.joyson.aiworkbench.generation.domain.FileMetadata
+import dev.joyson.aiworkbench.generation.domain.FilePreview
+import dev.joyson.aiworkbench.generation.domain.FilePreviews
 import dev.joyson.aiworkbench.generation.domain.GeneratedFile
 import dev.joyson.aiworkbench.generation.domain.GenerationJobTask
 import dev.joyson.aiworkbench.generation.domain.TaskStatus
+import dev.joyson.aiworkbench.storage.FileStorage
 import dev.joyson.aiworkbench.storage.Sha256
 import dev.joyson.aiworkbench.user.RegisterIdentityCommand
 import dev.joyson.aiworkbench.user.UserRegistry
@@ -19,6 +22,7 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import java.util.UUID
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 
 /**
  * 라이브러리가 읽는 결과 파일 목록.
@@ -33,6 +37,7 @@ class GeneratedFileListApiTest @Autowired constructor(
     private val jobRepository: GenerationJobTestRepository,
     private val taskRepository: GenerationJobTaskTestRepository,
     private val fileRepository: GeneratedFileTestRepository,
+    private val fileStorage: FileStorage,
 ) : IntegrationTest() {
 
     private fun tokenOf(subject: String): String {
@@ -57,12 +62,12 @@ class GeneratedFileListApiTest @Autowired constructor(
             .substringAfter("\"uuid\":\"").substringBefore("\"")
 
     /** Task 마다 결과 파일을 하나씩 심는다. 해시는 내용 대신 [seed] 로 짓는다 — 바이트를 읽지 않는 조회다. */
-    private fun succeedWithFiles(jobUuid: String, seed: String, metadata: FileMetadata): List<String> {
+    private fun succeedWithFiles(jobUuid: String, seed: String, metadata: FileMetadata, previews: FilePreviews? = null): List<String> {
         val job = jobRepository.findByUuid(UUID.fromString(jobUuid))!!
         return taskRepository.findAllByJobIdOrderBySequence(job.id!!).mapIndexed { i, task ->
             succeed(task)
             val sha256 = Sha256.of("$seed-$i".toByteArray()).hex
-            fileRepository.save(GeneratedFile(sha256 = sha256, taskId = task.id!!, storageKey = "key-$sha256", metadata = metadata))
+            fileRepository.save(GeneratedFile(sha256 = sha256, taskId = task.id!!, storageKey = "key-$sha256", metadata = metadata, previews = previews))
             sha256
         }
     }
@@ -145,6 +150,38 @@ class GeneratedFileListApiTest @Autowired constructor(
             jsonPath("$.items.length()") { value(1) }
             jsonPath("$.items[0].file.sha256") { value(other) }
         }
+    }
+
+    @Test
+    fun `썸네일이 있으면 해시 아래 주소와 크기를 주고 그 주소로 받는다`() {
+        val token = tokenOf("library-thumbnail-owner")
+        val thumbnail = byteArrayOf(0x52, 0x49, 0x46, 0x46, 1, 2)
+        fileStorage.put("thumb-key", thumbnail, "image/webp")
+        val previews = FilePreviews(FilePreview(storageKey = "thumb-key", width = 910, height = 512, mimeType = "image/webp", fileSize = thumbnail.size))
+        val (withThumbnail) = succeedWithFiles(submit(token, IMAGE_OPTION, SharedTestConfig.FAKE_MODEL), "thumb", IMAGE, previews)
+        val (without) = succeedWithFiles(submit(token, IMAGE_OPTION, SharedTestConfig.FAKE_MODEL), "plain", IMAGE)
+
+        list(token, "image").andExpect {
+            jsonPath("$.items[0].file.sha256") { value(without) }
+            // 없으면 칸째 없다. 받는 쪽은 원본으로 그린다.
+            jsonPath("$.items[0].file") { value(not(hasKey("thumbnail"))) }
+            jsonPath("$.items[1].file.thumbnail.url") { value("/api/files/$withThumbnail/thumbnail") }
+            jsonPath("$.items[1].file.thumbnail.width") { value(910) }
+            jsonPath("$.items[1].file.thumbnail.height") { value(512) }
+            // 테스트 보관소는 서명할 수 없다. 원본과 같은 계약이다.
+            jsonPath("$.items[1].file.thumbnail.previewUrl") { doesNotExist() }
+        }
+        val response = mockMvc.get("/api/files/$withThumbnail/thumbnail") { header("Authorization", "Bearer $token") }
+            .andExpect { status { isOk() } }
+            .andReturn().response
+        assertContentEquals(thumbnail, response.contentAsByteArray)
+        kotlin.test.assertTrue(response.getHeader("Content-Disposition")!!.contains("$withThumbnail-thumbnail.webp"))
+
+        // 썸네일이 없는 것과 남의 것은 바깥에서 갈리지 않는다.
+        mockMvc.get("/api/files/$without/thumbnail") { header("Authorization", "Bearer $token") }
+            .andExpect { status { isNotFound() } }
+        mockMvc.get("/api/files/$withThumbnail/thumbnail") { header("Authorization", "Bearer ${tokenOf("library-thumbnail-stranger")}") }
+            .andExpect { status { isNotFound() } }
     }
 
     @Test
