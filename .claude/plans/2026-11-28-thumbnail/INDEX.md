@@ -1,6 +1,6 @@
 # Plan: 결과 이미지 썸네일
 Created: 2026-11-28
-Status: paused — 라이브러리 PR 머지 뒤 main 에서 시작
+Status: active — 브랜치 `feat/thumbnail` (워크트리 feat-library 재사용)
 
 ## 결정
 - 방식: **생성 시점에 미리 만든다(A)**. 요청 시 생성하는 이미지 서버(imgproxy, B)는 아래 신호가 오면 분리
@@ -25,16 +25,21 @@ Status: paused — 라이브러리 PR 머지 뒤 main 에서 시작
 - 콘솔은 받은 주소로만 그린다 / 주소 발급(소유권 확인)은 우리 API 만 / 엔진은 포트 뒤
 
 ## Progress
-- [ ] Docker 빌드로 libvips-tools 의 WebP 쓰기 · 이미지 증가량 확인 (Dockerfile · CI diff 는 사용자 확인 후)
-- [ ] 마이그레이션 `previews jsonb` + `FilePreviews` + 영속성 테스트
-- [ ] `ImageResizer` · `VipsImageResizer` + 단위 테스트(짧은 변 · 키우지 않음 · 투명 · 깨진 바이트 · 시간 초과)
-- [ ] 워커 연결 + 응답 `thumbnail` + `/api/files/{sha256}/thumbnail`
-- [ ] 콘솔 라이브러리 썸네일 사용(폴백 유지)
-- [ ] 실측: 크기 · 처리 시간 → PR 본문
-- [ ] ADR: 썸네일 생성 방식(A vs B, 업계 사례 비교)
+- [x] 마이그레이션 V22 `previews jsonb` + `FilePreviews` + 영속성 테스트
+- [x] `ImageResizer` 포트 · `VipsImageResizer`(한 번에 하나 · 10초 제한) · conventions.json `Resizer`/`Vips`
+- [x] `VipsImageResizerTest` 통과 — brew libvips 8.18.7 · 운영 기반 이미지(eclipse-temurin:21-jre, amd64) libvips 8.18.0 에서 같은 결과
+- [x] 워커 연결(실패해도 Task 성공) + 응답 `thumbnail` + `/api/files/{sha256}/thumbnail`
+- [x] 콘솔 라이브러리 · 작업 내역 아이콘이 썸네일 사용(없으면 원본)
+- [x] Dockerfile · build.yml 에 libvips-tools (사용자 확인). 기반 이미지 336MB → 481MB
+- [x] 지표 `workbench.thumbnail.resize` (outcome)
+- [x] 라이브러리 plan Status completed
+- [x] 실측(2048² 노이즈 PNG, 최악): 0.16초 · 최대 RSS 66MB · 5.5MB → 200KB → PR 본문
+- [x] ADR 0007
+- [ ] PR · 리뷰 · 머지 → 배포 준비(운영 DB 백업 · 배포 PR)
+- [ ] 이후: 부하 테스트 plan (워커 구조가 첫 병목 — 4개씩 · 1대)
 
 ## Resume Point
-라이브러리 PR(`feat/library`) 머지 확인 → main 에서 워크트리 생성(`.claude/scripts/worktree.sh`) → Progress 첫 항목.
+PR 리뷰 · 머지 대기. 머지 뒤 배포 준비 — `deploy/README.md` 를 읽고 운영 DB 백업(V22) → 배포 PR.
 
 ## Files
 - INDEX.md — 이 파일

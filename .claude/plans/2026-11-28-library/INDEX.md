@@ -1,6 +1,6 @@
 # Plan: 라이브러리 — 생성 결과 파일 모아 보기
 Created: 2026-11-28
-Status: active
+Status: completed
 
 ## 결정
 - 데이터: 서버에 `GET /api/files?kind=image|audio&page&size` 추가 (작업 단위 페이지는 텍스트 작업이 많으면 빈 페이지가 생긴다)
@@ -15,6 +15,7 @@ Status: active
 - [x] docs/roadmap.md
 - [x] PR [#137](https://github.com/youngsu5582/personal-ai-workbench/pull/137) — 서버 API · 콘솔 화면 · 로드맵 · 썸네일 plan
 - [ ] 머지 뒤 운영 화면에서 서명 주소 썸네일 확인
+- [x] #137 머지
 - [ ] 다음: 썸네일(`2026-11-28-thumbnail/`) → 라이트박스(← → 이동)
 
 ## Resume Point
