@@ -71,6 +71,24 @@ class GenerationJob(
     val taskCount: Int,
 
     /**
+     * 템플릿으로 접수했으면 그 템플릿. 직접 요청이면 `null` 이다.
+     *
+     * FK 를 걸지 않는다. 작업은 기록이라, 템플릿을 지워도 어느 템플릿에서 왔는지가 남아야 한다.
+     * 템플릿 이름은 저장하지 않고 읽을 때 찾는다 — 이름을 바꾸면 옛 작업도 새 이름으로 보인다.
+     */
+    @Column(name = "template_uuid", updatable = false)
+    val templateUuid: UUID? = null,
+
+    /**
+     * 템플릿의 작업 이름 틀을 실행 변수로 채운 이름. 틀이 없거나 직접 요청이면 `null` 이다.
+     *
+     * 실행 변수는 남지 않아 나중에 다시 만들 수 없으므로 접수 때 채워 둔다.
+     * 검색하는 값이라 [option] JSON 이 아니라 컬럼이다.
+     */
+    @Column(updatable = false)
+    val name: String? = null,
+
+    /**
      * 수명. Task 결과의 요약이 **아니다**.
      *
      * CLOSED 로의 전이는 여러 Task 가 동시에 끝나며 경쟁하므로

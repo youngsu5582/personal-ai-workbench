@@ -17,6 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -168,6 +169,30 @@ class TemplateSpecTest {
         val spec = TemplateSpec(TextGenerateOption(prompt = "{{request}}"), model = "text-model")
         assertEquals(setOf("request"), spec.variables)
         assertEquals("text-model", spec.model)
+    }
+
+    @Test
+    fun `작업 이름은 옵션의 변수로 채우고 한 줄로 줄인다`() {
+        val spec = TemplateSpec(TextGenerateOption(prompt = "{{title}}\n{{content}}"), jobName = "메타데이터 · {{title}}")
+
+        assertEquals("메타데이터 · TLS 는 어떻게 HTTPS 를 지키나", spec.jobNameOf(mapOf("title" to "TLS 는\n  어떻게 HTTPS 를 지키나", "content" to "본문")))
+        assertEquals(null, TemplateSpec(TextGenerateOption(prompt = "{{title}}")).jobNameOf(mapOf("title" to "제목")))
+    }
+
+    @Test
+    fun `작업 이름이 길면 잘라 표시하고 채운 결과가 비면 없는 것으로 본다`() {
+        val spec = TemplateSpec(TextGenerateOption(prompt = "{{title}}"), jobName = "{{title}}")
+
+        val long = assertNotNull(spec.jobNameOf(mapOf("title" to "가".repeat(150))))
+        assertEquals(TemplateSpec.MAX_JOB_NAME_LENGTH + 1, long.length)
+        assertTrue(long.endsWith("…"))
+        assertEquals(null, spec.jobNameOf(mapOf("title" to "  ")))
+    }
+
+    @Test
+    fun `작업 이름에는 옵션에 없는 변수와 빈 틀을 쓸 수 없다`() {
+        assertFailsWith<IllegalArgumentException> { TemplateSpec(TextGenerateOption(prompt = "{{title}}"), jobName = "{{slug}}") }
+        assertFailsWith<IllegalArgumentException> { TemplateSpec(TextGenerateOption(prompt = "요약해"), jobName = " ") }
     }
 
     @Test

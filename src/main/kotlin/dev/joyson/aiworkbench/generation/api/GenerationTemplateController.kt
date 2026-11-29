@@ -28,7 +28,7 @@ class GenerationTemplateController(private val service: GenerationTemplateServic
     @PostMapping
     fun create(scope: WorkspaceContext, @Valid @RequestBody request: TemplateRequest): ResponseEntity<TemplateResponse> =
         ResponseEntity.status(201).body(
-            service.create(scope.owner.uuid, request.name, requireNotNull(request.option), request.inputFileCount, scope.workspaceUuid, request.model.orNull()).toResponse(),
+            service.create(scope.owner.uuid, request.name, requireNotNull(request.option), request.inputFileCount, scope.workspaceUuid, request.model.orNull(), request.jobName.orNull()).toResponse(),
         )
 
     @GetMapping
@@ -41,7 +41,7 @@ class GenerationTemplateController(private val service: GenerationTemplateServic
 
     @PutMapping("/{uuid}")
     fun update(scope: WorkspaceContext, @PathVariable uuid: UUID, @Valid @RequestBody request: TemplateRequest): ResponseEntity<TemplateResponse> =
-        service.update(scope.owner.uuid, uuid, request.name, requireNotNull(request.option), request.inputFileCount, scope.workspaceUuid, request.model.orNull())
+        service.update(scope.owner.uuid, uuid, request.name, requireNotNull(request.option), request.inputFileCount, scope.workspaceUuid, request.model.orNull(), request.jobName.orNull())
             ?.let { ResponseEntity.ok(it.toResponse()) } ?: ResponseEntity.notFound().build()
 
     @DeleteMapping("/{uuid}")
@@ -69,6 +69,8 @@ data class TemplateRequest(
     val inputFileCount: Int = 0,
     /** 실행 요청이 모델을 주지 않을 때 쓸 모델. 비우면 실행할 때마다 고른다. */
     @field:Size(max = 255) val model: String? = null,
+    /** 작업 이름의 틀. `option` 의 변수를 쓸 수 있고, 실행할 때 채운 이름이 작업 내역의 제목이 된다. 비우면 템플릿 이름으로 보인다. */
+    @field:Size(max = 255) val jobName: String? = null,
 )
 
 /**
@@ -97,11 +99,13 @@ data class TemplateResponse(
     val inputFileCount: Int,
     /** 실행 요청이 모델을 주지 않을 때 쓰는 모델. 없으면 `null` 이다. */
     val model: String?,
+    /** 작업 이름의 틀. 없으면 `null` 이다. */
+    val jobName: String?,
     val createdAt: Instant,
 )
 
 private fun GenerationTemplate.toResponse() =
-    TemplateResponse(uuid, workspaceUuid, name, spec.option.type, spec.option, spec.variables.toList(), spec.inputFileCount, spec.model, createdAt)
+    TemplateResponse(uuid, workspaceUuid, name, spec.option.type, spec.option, spec.variables.toList(), spec.inputFileCount, spec.model, spec.jobName, createdAt)
 
 /** 빈 문자열과 "주지 않음" 을 같게 본다. 콘솔의 선택 상자는 고르지 않으면 빈 값을 보낸다. */
 private fun String?.orNull(): String? = this?.takeIf { it.isNotBlank() }

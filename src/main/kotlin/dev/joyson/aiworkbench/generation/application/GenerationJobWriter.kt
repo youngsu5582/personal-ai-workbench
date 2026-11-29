@@ -29,7 +29,9 @@ class GenerationJobWriter(
                 workspaceUuid = workspaceUuid,
                 option = command.option,
                 model = command.model,
-                taskCount = command.taskCount
+                taskCount = command.taskCount,
+                templateUuid = command.origin?.templateUuid,
+                name = command.origin?.jobName,
             )
         )
         // id 를 함께 남긴다. 종료 로그는 조회 없이 쓸 수 있는 식별자가 id 뿐이라, 이 줄이 둘을 잇는 유일한 지점이다.

@@ -66,6 +66,10 @@ export type Job = {
     texts: { content: unknown }[];
     decisions: { answers: unknown[] }[];
   }[];
+  /** 템플릿의 작업 이름 틀을 실행 변수로 채운 이름. 틀이 없거나 직접 요청이면 `null`. */
+  name?: string | null;
+  /** 템플릿으로 접수했으면 그 템플릿. `name` 은 지금의 템플릿 이름이고, 템플릿을 지웠으면 `null` 이다. */
+  template?: { uuid: string; name: string | null } | null;
 };
 export type JobList = { items: Job[]; hasNext: boolean };
 /** 결과 파일 하나. 작업 상세의 결과 파일과 같은 모양이다. */
