@@ -13,12 +13,13 @@ Status: active
 - [x] PR 2 구현 (`feat/job-name`) — 서버 테스트 634개 · 브라우저 검사 55개(모의 API) 통과, 데스크톱 다크 캡처 확인
 - [x] PR 2 콘솔 칸 이름을 "목록에 보일 이름" 으로, 채워질 모양 미리보기
 - [x] PR 2 push (`feat/job-name`)
-- [ ] PR 2 PR 열기 · 리뷰 · 머지 — PR 은 사용자 확인 뒤
+- [x] PR 2 [#138](https://github.com/youngsu5582/personal-ai-workbench/pull/138) 열기 · 걸어온 길에 번호
+- [ ] #138 셀프 리뷰 · CI · 머지
 - [ ] 배포 뒤 운영 콘솔에서 블로그 템플릿 4개에 작업 이름 틀 채우기(변수 이름은 그때 확인)
 - [x] `docs/roadmap.md` 지금 표 갱신. 걸어온 길 한 줄은 PR 번호가 생긴 뒤
 
 ## Resume Point
-PR 2 는 `feat/job-name` 에 push 까지. 다음은 사용자 확인 뒤 PR 을 열고 걸어온 길에 PR 번호를 단다.
+#138 셀프 리뷰 · CI 뒤 머지. 그다음은 배포 뒤 운영 콘솔에서 블로그 템플릿에 목록에 보일 이름 채우기.
 
 ## Files
 - SPEC.md — 확인한 사실, 결정, PR 2 설계
