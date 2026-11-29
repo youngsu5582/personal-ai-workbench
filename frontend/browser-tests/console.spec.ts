@@ -729,6 +729,15 @@ test("라이브러리는 이미지를 만든 날로 묶어 격자로 보이고 �
   await expect(page.getByRole("heading", { name: "작업 상세" })).toBeVisible();
 });
 
+test("라이브러리는 썸네일이 있으면 썸네일로, 없으면 원본으로 그린다", async ({ page }) => {
+  const withThumbnail = libraryImage(1, "노을 진 바다", daysAgo(0));
+  const thumbnail = { url: `${withThumbnail.file.url}/thumbnail`, previewUrl: swatch("#22c55e"), width: 512, height: 512 };
+  await openLibrary(page, () => ({ items: [{ ...withThumbnail, file: { ...withThumbnail.file, thumbnail } }, libraryImage(2, "눈 덮인 산", daysAgo(0))], hasNext: false }));
+
+  await expect(page.getByRole("img", { name: "노을 진 바다" })).toHaveAttribute("src", thumbnail.previewUrl);
+  await expect(page.getByRole("img", { name: "눈 덮인 산" })).toHaveAttribute("src", libraryImage(2, "", "").file.previewUrl);
+});
+
 test("라이브러리에서 오디오로 바꾸면 읽은 글과 재생 칸을 보이고 빈 서비스는 만들기로 안내한다", async ({ page }) => {
   await openLibrary(page, (url, workspace) => {
     if (workspace !== "workspace-a") return { items: [], hasNext: false };

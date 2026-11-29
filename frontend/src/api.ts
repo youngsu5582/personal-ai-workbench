@@ -61,8 +61,12 @@ export type Job = {
     /** 마지막 시도가 집힌 시각과 끝난 시각. 시각을 남기기 전에 끝난 결과는 둘 다 없다. */
     startedAt?: string | null;
     finishedAt?: string | null;
-    /** 그릴지 재생할지는 `mimeType` 으로 가른다. 이미지는 가로 · 세로, 오디오는 재생 길이(초)가 있다. */
-    files: { url: string; previewUrl: string | null; downloadUrl?: string | null; sha256: string; mimeType: string; fileSize?: number; width?: number; height?: number; durationSeconds?: number }[];
+    /**
+     * 그릴지 재생할지는 `mimeType` 으로 가른다. 이미지는 가로 · 세로, 오디오는 재생 길이(초)가 있다.
+     * `thumbnail` 은 격자 · 아이콘에 대신 그릴 작은 그림이다. 없으면 원본으로 그린다.
+     */
+    files: { url: string; previewUrl: string | null; downloadUrl?: string | null; sha256: string; mimeType: string; fileSize?: number; width?: number; height?: number; durationSeconds?: number;
+      thumbnail?: { url: string; previewUrl: string | null; width: number; height: number } }[];
     texts: { content: unknown }[];
     decisions: { answers: unknown[] }[];
   }[];
