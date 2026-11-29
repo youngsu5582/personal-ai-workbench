@@ -80,6 +80,15 @@ class GeneratedFile(
     @Column(name = "provider_info", updatable = false)
     val providerInfo: ProviderInfo? = null,
 
+    /**
+     * 이 결과물 대신 화면에 그리는 그림들. 그릴 그림이 없거나 만들지 못했으면 null 이다.
+     *
+     * 결과를 기록할 때 함께 적고 고치지 않는다. 만들지 못한 그림은 나중에 채우지 않고, 화면이 원본으로 그린다.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(updatable = false)
+    val previews: FilePreviews? = null,
+
     @Column(name = "created_at", nullable = false, updatable = false)
     val createdAt: Instant = Instant.now(),
 )

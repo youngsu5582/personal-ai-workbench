@@ -66,9 +66,9 @@
     },
     {
       "id": "ports-are-interfaces",
-      "rule": "domain 의 Repository·Finder 는 interface 다",
+      "rule": "domain 의 Repository·Finder·Resizer 는 interface 다",
       "why": "도메인은 계약만 갖고 저장 기술이 구현한다. Repository 는 Spring Data 의 Repository 를 잇고 쓰는 메서드만 선언한다 — JpaRepository 를 이으면 쓰지 않는 deleteAll 까지 열리고, 상속한 findById·saveAll 과 이름이 겹쳐 다리 메서드가 필요해진다",
-      "check": { "kind": "interface-only", "in": "domain", "endsWith": ["Repository", "Finder"] },
+      "check": { "kind": "interface-only", "in": "domain", "endsWith": ["Repository", "Finder", "Resizer"] },
       "ok": ["interface GenerationJobRepository : Repository<GenerationJob, Long>"],
       "ng": ["class GenerationJobRepository"]
     },
@@ -79,11 +79,12 @@
       "check": {
         "kind": "port-impl-name",
         "portsIn": "domain",
-        "portEndsWith": ["Repository", "Finder"],
+        "portEndsWith": ["Repository", "Finder", "Resizer"],
         "implIn": "infrastructure",
         "prefixes": {
           "Jpa": "Spring Data JPA",
-          "Jooq": "jOOQ"
+          "Jooq": "jOOQ",
+          "Vips": "libvips. 같은 컨테이너의 명령어 프로그램(vipsthumbnail)을 실행해 부른다 — 네이티브 처리가 멈추거나 메모리를 먹어도 JVM 이 아니라 그 프로세스만 죽는다"
         }
       },
       "ok": ["JooqGeneratedFileFinder"],

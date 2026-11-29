@@ -2,6 +2,7 @@ package dev.joyson.aiworkbench.generation.application
 
 import dev.joyson.aiworkbench.generation.domain.GeneratedFile
 import dev.joyson.aiworkbench.generation.domain.FileMetadata
+import dev.joyson.aiworkbench.generation.domain.FilePreviews
 import dev.joyson.aiworkbench.generation.domain.ProviderInfo
 import dev.joyson.aiworkbench.generation.domain.GenerationJobTask
 import dev.joyson.aiworkbench.generation.domain.TaskStatus
@@ -28,6 +29,8 @@ data class StoredFile(
     val metadata: FileMetadata,
     /** 저쪽이 아무것도 알려주지 않으면 null 이다. */
     val providerInfo: ProviderInfo? = null,
+    /** 대신 그릴 그림. 만들지 못했거나 그릴 것이 없으면 null 이다. */
+    val previews: FilePreviews? = null,
 )
 
 /**
@@ -98,6 +101,7 @@ class TaskStateWriter(
                     storageKey = it.storageKey,
                     metadata = it.metadata,
                     providerInfo = it.providerInfo,
+                    previews = it.previews,
                 )
             },
         )

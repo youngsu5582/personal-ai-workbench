@@ -3,6 +3,8 @@ package dev.joyson.aiworkbench.generation.application
 import java.util.UUID
 import dev.joyson.aiworkbench.IntegrationTest
 import dev.joyson.aiworkbench.generation.domain.FileMetadata
+import dev.joyson.aiworkbench.generation.domain.ImageResizer
+import dev.joyson.aiworkbench.generation.domain.ResizedImage
 import dev.joyson.aiworkbench.generation.domain.GenerationJob
 import dev.joyson.aiworkbench.generation.domain.GenerationJobRepository
 import dev.joyson.aiworkbench.generation.domain.GenerationJobTask
@@ -118,6 +120,15 @@ class TaskWorkerTest @Autowired constructor(
         override fun delete(key: String) = error("지우지 않는다")
     }
 
+    /** 지표는 컨텍스트가 공유돼 앞선 테스트의 기록이 남아 있다. 차이로 본다. */
+    private fun thumbnailCount(outcome: String): Long =
+        meterRegistry.find("workbench.thumbnail.resize").tag("outcome", outcome).timer()?.count() ?: 0L
+
+    /** 썸네일을 보지 않는 테스트의 기본값. 보관소에 쓴 개수를 원본만으로 셀 수 있게 만들지 않는다. */
+    private val noThumbnail = object : ImageResizer {
+        override fun resize(content: ByteArray, shortEdge: Int): ResizedImage = error("이 테스트는 썸네일을 만들지 않는다")
+    }
+
     private fun provider(behavior: () -> ExternalApiGenerateResponse) = object : ExternalApiProvider {
         override val name = PROVIDER
         override val models = setOf(MODEL)
@@ -151,6 +162,7 @@ class TaskWorkerTest @Autowired constructor(
         textProvider: ExternalApiTextProvider? = null,
         decisionProvider: ExternalApiDecisionProvider? = null,
         audioProvider: ExternalApiAudioProvider? = null,
+        imageResizer: ImageResizer = noThumbnail,
     ) = TaskWorker(
         taskRepository = taskPort,
         jobRepository = jobPort,
@@ -163,6 +175,7 @@ class TaskWorkerTest @Autowired constructor(
         stateWriter = stateWriter,
         callRecorder = recorder,
         meterRegistry = meterRegistry,
+        imageResizer = imageResizer,
     )
 
     private fun newTask(
@@ -203,6 +216,45 @@ class TaskWorkerTest @Autowired constructor(
         assertEquals(1024, metadata.width)
         assertEquals(image.size, metadata.fileSize)
 
+        assertEquals(TaskStatus.SUCCEEDED, taskRepository.findById(task.id!!).get().status)
+        assertEquals(JobLifecycle.CLOSED, jobRepository.findById(job.id!!).get().status)
+    }
+
+    @Test
+    fun `썸네일을 만들면 원본처럼 내용 주소에 보관하고 같은 행에 적는다`() {
+        val (job, task) = newTask()
+        val thumbnail = byteArrayOf(0x52, 0x49, 0x46, 0x46)
+        val successBefore = thumbnailCount("success")
+        var askedEdge = 0
+        val resizer = object : ImageResizer {
+            override fun resize(content: ByteArray, shortEdge: Int): ResizedImage {
+                assertContentEquals(image, content)
+                askedEdge = shortEdge
+                return ResizedImage(thumbnail, width = 512, height = 288, mimeType = "image/webp")
+            }
+        }
+
+        workerWith(provider { success() }, imageResizer = resizer).process(task.id!!)
+
+        val preview = assertNotNull(generatedFileRepository.findAllByTaskId(task.id!!).single().previews?.thumbnail)
+        assertEquals(BlobKey.of(job.workspaceUuid, Sha256.of(thumbnail), "image/webp").value, preview.storageKey)
+        assertContentEquals(thumbnail, storage.read(preview.storageKey))
+        assertEquals(listOf(512, 288, "image/webp", thumbnail.size), listOf(preview.width, preview.height, preview.mimeType, preview.fileSize))
+        assertEquals(512, askedEdge, "짧은 변이 격자 칸을 채우는 크기로 요청한다")
+        assertEquals(1L, thumbnailCount("success") - successBefore)
+    }
+
+    @Test
+    fun `썸네일을 못 만들어도 결과는 성공이고 그릴 그림 칸만 비어 있다`() {
+        val (job, task) = newTask()
+        val failureBefore = thumbnailCount("failure")
+
+        workerWith(provider { success() }).process(task.id!!)
+
+        val file = generatedFileRepository.findAllByTaskId(task.id!!).single()
+        assertNull(file.previews)
+        assertEquals(1L, thumbnailCount("failure") - failureBefore, "썸네일 없이 넘어간 수가 지표로 남는다")
+        assertEquals(1, storage.written.size, "원본만 보관된다")
         assertEquals(TaskStatus.SUCCEEDED, taskRepository.findById(task.id!!).get().status)
         assertEquals(JobLifecycle.CLOSED, jobRepository.findById(job.id!!).get().status)
     }
