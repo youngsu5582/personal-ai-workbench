@@ -1,3 +1,5 @@
+import type { DailyUsage } from "../../api";
+
 export type UsageRange = { from: Date; to: Date };
 export type UsagePreset = "month" | "7" | "30" | "90";
 export type UsageDateDraft = { start: string; end: string };
@@ -24,8 +26,8 @@ export function shiftDay(date: Date, days: number) {
 export function presetRange(preset: UsagePreset, now = new Date()): UsageRange {
   const offset = preset === "month" ? 1 - now.getDate() : 1 - Number(preset);
   const from = shiftDay(now, offset);
-  // 월이 시작되는 바로 그 순간에도 서버가 받는 양의 길이를 보장한다.
-  const to = new Date(Math.max(now.getTime(), from.getTime() + 1));
+  // 끝은 미포함이므로 자정 정각에도 오늘을 포함하려면 하루가 시작한 직후까지 필요하다.
+  const to = new Date(Math.max(now.getTime(), startOfDay(now).getTime() + 1));
   return { from, to };
 }
 
@@ -49,4 +51,21 @@ export function validateDateDraft({ start, end }: UsageDateDraft, now = new Date
 
 export function rangeQuery({ from, to }: UsageRange) {
   return new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
+}
+
+export function previousRange({ from, to }: UsageRange): UsageRange {
+  const duration = to.getTime() - from.getTime();
+  return { from: new Date(from.getTime() - duration), to: from };
+}
+
+export function fillDailyUsage({ from, to }: UsageRange, buckets: DailyUsage["buckets"]) {
+  const recorded = new Map(buckets.map(day => [day.start, day]));
+  const days: DailyUsage["buckets"] = [];
+  for (let date = startOfDay(from); date < to; date = shiftDay(date, 1)) {
+    const start = localDay(date);
+    days.push(recorded.get(start) ?? {
+      start, calls: 0, succeededCalls: 0, failedCalls: 0, costUsd: "0", costKnownCalls: 0, costComplete: true,
+    });
+  }
+  return days;
 }

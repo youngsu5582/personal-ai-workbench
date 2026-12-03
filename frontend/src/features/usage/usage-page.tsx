@@ -1,13 +1,15 @@
 import { useId, useState } from "react";
-import { request, type Usage } from "../../api";
+import { request, type DailyUsage, type Usage } from "../../api";
 import { useLoad, type Context } from "../../shared/console-utils";
 import { Button } from "../../shared/ui/button";
 import { Input, Label } from "../../shared/ui/field";
 import { Segmented } from "../../shared/ui/segmented";
 import { Badge, Card } from "../../shared/ui/surface";
-import { UsageScope, UsageSummary } from "./usage";
+import { CostWarning, ModelUsage, UsageLoadState, UsageScope } from "./usage";
+import { UsageChart } from "./usage-chart";
+import { UsageMetrics } from "./usage-metrics";
 import {
-  lastIncludedDate, localDay, presetRange, rangeDraft, rangeQuery, validateDateDraft,
+  fillDailyUsage, lastIncludedDate, localDay, presetRange, previousRange, rangeDraft, rangeQuery, validateDateDraft,
   type UsageDateDraft, type UsagePreset, type UsageRange,
 } from "./usage-range";
 
@@ -20,17 +22,17 @@ const periods = [
   { value: "custom", label: "직접 선택" },
 ] satisfies { value: Period; label: string }[];
 
-function periodTitle(period: Period) {
-  if (period === "month") return "이번 달 사용량";
-  if (period === "custom") return "선택한 기간 사용량";
-  return `최근 ${period}일 사용량`;
+function periodLabel(period: Period) {
+  if (period === "month") return "이번 달";
+  if (period === "custom") return "선택한 기간";
+  return `최근 ${period}일`;
 }
 
 function monthDay(date: Date) {
   return `${date.getMonth() + 1}. ${date.getDate()}`;
 }
 
-export function UsagePage({ token, workspace }: Context) {
+export default function UsagePage({ token, workspace }: Context) {
   const [selection, setSelection] = useState<{ period: Period; range: UsageRange }>(
     () => ({ period: "month", range: presetRange("month") }),
   );
@@ -39,11 +41,7 @@ export function UsagePage({ token, workspace }: Context) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const { period, range } = selection;
   const path = total ? "/api/usage/total" : "/api/usage";
-  const query = rangeQuery(range).toString();
-  const { value, error } = useLoad(
-    () => request<Usage>(token, `${path}?${query}`, total ? undefined : workspace),
-    [token, workspace, path, query],
-  );
+  const periodName = periodLabel(period);
 
   function selectPeriod(next: Period) {
     if (next === "custom") {
@@ -58,7 +56,7 @@ export function UsagePage({ token, workspace }: Context) {
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-col gap-1">
         <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">Usage overview</span>
-        <h2 className="m-0 text-base font-semibold tracking-normal text-foreground">{periodTitle(period)}</h2>
+        <h2 className="m-0 text-base font-semibold tracking-normal text-foreground">{periodName} 사용량</h2>
       </div>
       <Badge shape="pill" className="py-0.5">{monthDay(range.from)} – {monthDay(lastIncludedDate(range.to))} · {zone}</Badge>
     </div>
@@ -68,8 +66,56 @@ export function UsagePage({ token, workspace }: Context) {
       {draft && <DateRangeForm draft={draft} onChange={setDraft} onApply={range => setSelection({ period: "custom", range })} />}
       <UsageScope total={total} onChange={setTotal} className="ml-auto w-56 max-w-full" />
     </div>
-    <UsageSummary value={value} error={error} />
+    <UsageReport key={`${path}?${rangeQuery(range)}&${zone}`} token={token} workspace={total ? undefined : workspace}
+      path={path} zone={zone} range={range} period={periodName} />
   </Card>;
+}
+
+function UsageReport({ token, workspace, path, zone, range, period }: {
+  token: string;
+  workspace?: string;
+  path: string;
+  zone: string;
+  range: UsageRange;
+  period: string;
+}) {
+  const query = rangeQuery(range);
+  const summaryPath = `${path}?${query}`;
+  query.set("zone", zone);
+  const dailyPath = `${path}/daily?${query}`;
+  const previousPath = `${path}?${rangeQuery(previousRange(range))}`;
+  const { value, error } = useLoad(
+    () => Promise.all([
+      request<Usage>(token, summaryPath, workspace),
+      request<DailyUsage>(token, dailyPath, workspace),
+    ]),
+    [token, workspace, summaryPath, dailyPath],
+  );
+  const { value: previous } = useLoad(
+    () => request<Usage>(token, previousPath, workspace),
+    [token, workspace, previousPath],
+  );
+
+  return <UsageLoadState ready={value !== null} error={error}>
+    {value && <UsageDetails current={value[0]} daily={value[1]} previous={previous} range={range} period={period} />}
+  </UsageLoadState>;
+}
+
+function UsageDetails({ current, daily, previous, range, period }: {
+  current: Usage;
+  daily: DailyUsage;
+  previous: Usage | null;
+  range: UsageRange;
+  period: string;
+}) {
+  const days = daily.unit === "day" ? fillDailyUsage(range, daily.buckets) : null;
+  return <>
+    <UsageMetrics current={current} previous={previous} days={days} />
+    {!current.costComplete && <CostWarning />}
+    {days ? <UsageChart days={days} period={period} />
+      : <p className="m-0 text-[13px] text-muted-foreground">이 기간은 아직 그래프로 볼 수 없어요.</p>}
+    <ModelUsage usage={current} detailed />
+  </>;
 }
 
 function DateRangeForm({ draft, onChange, onApply }: {
