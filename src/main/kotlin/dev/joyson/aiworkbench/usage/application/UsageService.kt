@@ -1,11 +1,14 @@
 package dev.joyson.aiworkbench.usage.application
 
+import dev.joyson.aiworkbench.usage.domain.DailyUsageRow
 import dev.joyson.aiworkbench.usage.domain.ProviderCallRepository
 import dev.joyson.aiworkbench.usage.domain.ModelUsageRow
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 
 /**
@@ -26,6 +29,22 @@ class UsageService(
     @Transactional(readOnly = true)
     fun summarizeUser(ownerUuid: UUID, from: Instant, to: Instant): UsageSummaryView =
         summarizeRows(repository.summarizeByUser(ownerUuid, from, to), from, to)
+
+    @Transactional(readOnly = true)
+    fun daily(workspaceUuid: UUID, from: Instant, to: Instant, zone: ZoneId): List<DailyUsageView> =
+        repository.summarizeDailyByWorkspace(workspaceUuid, from, to, zone.id).map { it.toView() }
+
+    @Transactional(readOnly = true)
+    fun dailyUser(ownerUuid: UUID, from: Instant, to: Instant, zone: ZoneId): List<DailyUsageView> =
+        repository.summarizeDailyByUser(ownerUuid, from, to, zone.id).map { it.toView() }
+
+    private fun DailyUsageRow.toView() = DailyUsageView(
+        day = day,
+        calls = calls,
+        succeededCalls = succeededCalls,
+        costKnownCalls = costKnownCalls,
+        costUsd = costUsd,
+    )
 
     private fun summarizeRows(results: List<ModelUsageRow>, from: Instant, to: Instant): UsageSummaryView {
         val rows = results.map {
@@ -75,3 +94,17 @@ data class ModelUsageView(
     val costKnownCalls: Long,
     val costUsd: BigDecimal?,
 )
+
+/** 하루치 지출. 비용 규칙은 [UsageSummaryView] 와 같다. */
+data class DailyUsageView(
+    val day: LocalDate,
+    val calls: Long,
+    val succeededCalls: Long,
+    val costKnownCalls: Long,
+    val costUsd: BigDecimal?,
+) {
+    val failedCalls: Long get() = calls - succeededCalls
+
+    /** 그날의 합계가 그날 전체를 말하는가. */
+    val costComplete: Boolean get() = calls == costKnownCalls
+}
