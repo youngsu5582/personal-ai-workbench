@@ -6,8 +6,14 @@ import { Avatar } from "../../shared/ui/avatar";
 import { Segmented } from "../../shared/ui/segmented";
 import { Badge, Card } from "../../shared/ui/surface";
 
+/**
+ * 서버 금액은 소수 여덟 자리 문자열(`"11.19000000"`)이다. 끝의 0 만 지우고 두 자리는 남긴다.
+ * 반올림하지 않는다 — 호출당 $0.00019 같은 값이 $0.00 으로 보이면 안 되고, 숫자로 바꾸면 부동소수를 거친다.
+ */
 export function money(value: string | null) {
-  return value === null ? "—" : `$${value}`;
+  if (value === null) return "—";
+  const [whole, fraction = ""] = value.split(".");
+  return `$${whole}.${fraction.replace(/0+$/, "").padEnd(2, "0")}`;
 }
 
 function Metric({ icon: Icon, label, value, unit, caption }: { icon: typeof Activity; label: string; value: string | number; unit?: string; caption: string }) {

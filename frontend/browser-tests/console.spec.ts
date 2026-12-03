@@ -77,7 +77,7 @@ test.describe("사용량 기간과 그래프", () => {
       const { from, to, zone } = Object.fromEntries(searchParams);
       if (pathname.endsWith("/daily")) {
         return route.fulfill({ json: { from, to, zone, unit: "day", buckets: [
-          { start: "2026-10-29", calls: 3, succeededCalls: 2, failedCalls: 1, costUsd: "0.60", costKnownCalls: 3, costComplete: true },
+          { start: "2026-10-29", calls: 3, succeededCalls: 2, failedCalls: 1, costUsd: "0.00019000", costKnownCalls: 3, costComplete: true },
           { start: "2026-11-04", calls: 7, succeededCalls: 6, failedCalls: 1, costUsd: "0.40", costKnownCalls: 2, costComplete: false },
         ] } });
       }
@@ -107,7 +107,9 @@ test.describe("사용량 기간과 그래프", () => {
     await expect(page.getByRole("img", { name: "최근 7일 일별 호출, 최대 11월 4일 7건" })).toBeVisible();
     const table = page.getByRole("table", { name: "일별 호출 및 비용" });
     await expect(table.locator("tbody tr")).toHaveCount(7);
-    await expect(table.getByRole("row", { name: /2026\. 10\. 30/ }).getByRole("cell")).toHaveText(["0건", "0건", "$0"]);
+    await expect(table.getByRole("row", { name: /2026\. 10\. 30/ }).getByRole("cell")).toHaveText(["0건", "0건", "$0.00"]);
+    // 서버는 소수 여덟 자리로 준다. 끝의 0 만 지우고 반올림하지 않는다.
+    await expect(table.getByRole("row", { name: /2026\. 10\. 29/ })).toContainText("$0.00019");
     await expect(table.getByRole("row", { name: /2026\. 11\. 4/ })).toContainText("$0.40 + 미확정");
     await expect(page.getByText(usageWarning)).toBeVisible();
     await page.locator('g[data-day="2026-11-04"]').hover();
