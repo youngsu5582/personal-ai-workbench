@@ -3,7 +3,7 @@ import { Dashboard } from "./features/dashboard/dashboard";
 import { JobsPanel } from "./features/jobs/jobs";
 import { Login } from "./features/auth/login";
 import { ServicePicker, ServicesPanel } from "./features/services/services";
-import { UsagePanel } from "./features/usage/usage";
+import { UsagePage } from "./features/usage/usage-page";
 import { StudioPanel } from "./features/studio/studio";
 import { KeysPanel } from "./features/api-keys/keys";
 import { TemplatesPanel } from "./features/templates/templates";
@@ -144,7 +144,7 @@ function App() {
             : loading)}
           {page === "usage" && <>
             <PageHeader eyebrow="Insights" title="사용량" description="서비스별 AI 사용량과 비용을 살펴보세요." />
-            {workspace && <UsagePanel key={workspace} token={token} workspace={workspace} />}
+            {workspace && <UsagePage key={workspace} token={token} workspace={workspace} />}
           </>}
           {page === "services" && <>
             <PageHeader eyebrow="Manage" title="서비스 관리" description="서비스마다 작업과 사용량을 분리해서 관리해요." />
