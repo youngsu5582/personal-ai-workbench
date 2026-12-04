@@ -255,6 +255,34 @@ class UsageApiTest @Autowired constructor(
         }
     }
 
+    /** PostgreSQL 은 `+09:00` 같은 문자열을 POSIX 표기로 읽어 부호가 반대다. 고정 오프셋도 지역 이름과 같은 날로 나뉘어야 한다. */
+    @Test
+    fun `고정 오프셋 시간대는 같은 오프셋의 지역 이름과 같은 날로 나눈다`() {
+        val me = owner("usage-daily-offset")
+        record(me.uuid, calledAt = Instant.parse("2026-12-02T10:00:00Z")) // +09:00 12-02 19:00
+        record(me.uuid, calledAt = Instant.parse("2026-12-02T23:30:00Z")) // +09:00 12-03 08:30
+        record(me.uuid, calledAt = Instant.parse("2026-12-03T04:00:00Z")) // -05:00 12-02 23:00
+
+        for (zone in listOf("+09:00", "UTC+09:00", "Etc/GMT-9")) {
+            daily(me.token, "2026-12-01T00:00:00Z", "2026-12-04T00:00:00Z", zone).andExpect {
+                status { isOk() }
+                jsonPath("$.zone") { value(zone) }
+                jsonPath("$.buckets.length()") { value(2) }
+                jsonPath("$.buckets[0].start") { value("2026-12-02") }
+                jsonPath("$.buckets[0].calls") { value(1) }
+                jsonPath("$.buckets[1].start") { value("2026-12-03") }
+                jsonPath("$.buckets[1].calls") { value(2) }
+            }
+        }
+
+        daily(me.token, "2026-12-01T00:00:00Z", "2026-12-04T00:00:00Z", "-05:00").andExpect {
+            status { isOk() }
+            jsonPath("$.buckets.length()") { value(1) }
+            jsonPath("$.buckets[0].start") { value("2026-12-02") }
+            jsonPath("$.buckets[0].calls") { value(3) }
+        }
+    }
+
     /** 호출이 없던 날은 오지 않는다 — 0 건으로 채우는 것은 화면의 일이다. */
     @Test
     fun `일별 사용량은 구간 안의 호출만 날짜순으로 낸다`() {
