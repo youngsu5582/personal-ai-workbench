@@ -3,7 +3,7 @@
 -- 코드를 토큰으로 바꿀 때와 갱신할 때 다시 대조해야 하는 값만 둔다.
 --   - 토큰은 원문이 아니라 SHA-256 해시를 둔다. 찾을 때는 받은 값을 해시해 이 열과 맞춘다.
 --     DB 가 유출돼도 토큰으로 쓸 수 없다.
---   - 접근 토큰은 두지 않는다. API 가 서명만으로 검증하고, 조회 · 폐기 엔드포인트는 쓰지 않는다.
+--   - 접근 토큰은 두지 않는다. API 가 서명만으로 검증하고, 접근 토큰을 조회하거나 폐기하지 않는다.
 --   - 인가 요청은 JSON 한 덩어리가 아니라 대조에 쓰는 값만 열로 둔다. 로그인한 사람은 이름(사용자 UUID)뿐이다.
 --   - `version` 으로 낙관적 잠금을 건다. 코드를 읽고 → 검사하고 → 저장하는 사이에 다른 요청이 먼저 저장했으면
 --     저장이 0행이 되어 거절된다. 같은 코드 · 같은 리프레시 토큰이 동시에 두 번 쓰이는 것을 막는다.
@@ -16,10 +16,11 @@ create table if not exists oauth2_authorization (
     principal_name                 varchar(200)  not null,
 
     -- 인가 요청. 인가 코드를 토큰으로 바꿀 때 redirect_uri 와 PKCE 를 대조한다.
+    -- state · code_challenge 는 클라이언트가 보낸 그대로라 길이를 두지 않는다. 라이브러리는 길이를 보지 않아, 제한을 두면 긴 값이 400 이 아니라 500 이 된다.
     redirect_uri                   varchar(2000) not null,
-    state                          varchar(500),
+    state                          text,
     scopes                         varchar(1000) not null,
-    code_challenge                 varchar(200)  not null,
+    code_challenge                 text          not null,
     code_challenge_method          varchar(20)   not null,
 
     authorization_code_hash        varchar(64),

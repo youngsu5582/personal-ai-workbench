@@ -61,6 +61,16 @@ class AuthorizationStorageTest @Autowired constructor(
     }
 
     @Test
+    fun `클라이언트가 보낸 긴 state 도 저장하고 코드를 토큰으로 바꾼다`() {
+        val state = "s".repeat(2000)
+
+        val code = console.authorizationCode(state)
+
+        console.exchange(code)
+        assertEquals(state, jdbc.queryForObject("select state from oauth2_authorization where principal_name = ?", String::class.java, userUuid.toString()))
+    }
+
+    @Test
     fun `접근 토큰은 DB 에 남지 않는다`() {
         val accessToken = console.login()["access_token"].asString()
 

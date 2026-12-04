@@ -27,13 +27,13 @@ class ConsoleClient(private val mockMvc: MockMvc, private val properties: Authse
         "Basic " + Base64.getEncoder().encodeToString("${AuthorizationServerConfig.CONSOLE_CLIENT_ID}:${properties.console.clientSecret}".toByteArray())
 
     /** 인가 요청을 보내 인가 코드를 받는다. */
-    fun authorizationCode(): String {
+    fun authorizationCode(state: String = "state-1"): String {
         val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
         val uri = UriComponentsBuilder.fromPath("/oauth2/authorize")
             .queryParam("response_type", "code")
             .queryParam("client_id", AuthorizationServerConfig.CONSOLE_CLIENT_ID)
             .queryParam("redirect_uri", properties.console.redirectUri)
-            .queryParam("state", "state-1")
+            .queryParam("state", state)
             .queryParam("code_challenge", challenge)
             .queryParam("code_challenge_method", "S256")
             .encode().build().toUri()

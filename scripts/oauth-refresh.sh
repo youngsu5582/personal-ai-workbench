@@ -66,8 +66,10 @@ if [ "${1:-}" = "--old" ]; then
 fi
 
 echo "  2) 리프레시 토큰으로 갱신"
-cp "$CURRENT_FILE" "$PREVIOUS_FILE"
-show "$(token_request -d grant_type=refresh_token --data-urlencode "refresh_token=$(cat "$CURRENT_FILE")")"
+USED="$(cat "$CURRENT_FILE")"
+show "$(token_request -d grant_type=refresh_token --data-urlencode "refresh_token=$USED")"
+# 갱신이 성공한 뒤에만 옮긴다. 실패했는데 옮기면 3) 이 아직 살아 있는 토큰을 "옛 토큰" 으로 내게 된다.
+printf '%s' "$USED" > "$PREVIOUS_FILE"
 printf '%s' "$REFRESH_TOKEN" > "$CURRENT_FILE"
 echo
 echo "  새 리프레시 토큰은 이전 것과 $([ "$(cat "$CURRENT_FILE")" = "$(cat "$PREVIOUS_FILE")" ] && echo 같다 || echo 다르다)"
