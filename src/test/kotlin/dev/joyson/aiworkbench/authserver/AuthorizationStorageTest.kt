@@ -53,6 +53,14 @@ class AuthorizationStorageTest @Autowired constructor(
     }
 
     @Test
+    fun `DB 에 남은 해시를 인가 코드로 내도 토큰을 주지 않는다`() {
+        val hash = sha256(console.authorizationCode())
+
+        assertEquals(400, console.exchangeStatus(hash))
+        assertEquals(400, console.exchangeStatus("stored:$hash"))
+    }
+
+    @Test
     fun `접근 토큰은 DB 에 남지 않는다`() {
         val accessToken = console.login()["access_token"].asString()
 

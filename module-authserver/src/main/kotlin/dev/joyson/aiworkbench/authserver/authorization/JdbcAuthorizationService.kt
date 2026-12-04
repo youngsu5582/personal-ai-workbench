@@ -41,8 +41,12 @@ import java.time.ZoneOffset
  * ### 원문을 모르는 토큰
  *
  * 저장된 인가를 읽으면 토큰의 원문을 알 수 없다. 라이브러리는 읽은 인가를 고쳐 다시 `save` 하므로,
- * 읽을 때 토큰 값을 [STORED] 로 시작하는 해시로 채워 두고 `save` 에서 그 표시가 있으면 이미 해시인 것으로 본다.
- * 원문은 base64url 이라 `:` 가 없어 섞이지 않는다.
+ * 읽을 때 토큰 값 자리에 해시를 넣고 같은 해시를 토큰의 메타데이터 [STORED_HASH] 에도 둔다.
+ * `save` 는 **값이 그 메타데이터와 같을 때만** 이미 해시인 것으로 본다.
+ *
+ * - 메타데이터는 서버 안에서만 오간다. 밖에서 들어온 값(`findByToken`)은 어떤 모양이든 원문으로 보고 해시한다.
+ * - 라이브러리는 같은 종류의 새 토큰에 옛 토큰의 메타데이터를 물려준다. 그래서 메타데이터가 있다는 것만으로는
+ *   읽은 토큰이라고 볼 수 없고, 값까지 같아야 한다.
  */
 class JdbcAuthorizationService(
     private val jdbc: JdbcOperations,
@@ -63,11 +67,11 @@ class JdbcAuthorizationService(
             authorization.authorizedScopes.joinToString(" "),
             request.additionalParameters[PkceParameterNames.CODE_CHALLENGE],
             request.additionalParameters[PkceParameterNames.CODE_CHALLENGE_METHOD],
-            code?.token?.tokenValue?.let(::hashOf),
+            code?.let(::storedHashOf),
             code?.token?.issuedAt?.let(::utc),
             code?.token?.expiresAt?.let(::utc),
             code?.isInvalidated ?: false,
-            refresh?.token?.tokenValue?.let(::hashOf),
+            refresh?.let(::storedHashOf),
             refresh?.token?.issuedAt?.let(::utc),
             refresh?.token?.expiresAt?.let(::utc),
             refresh?.isInvalidated ?: false,
@@ -94,7 +98,7 @@ class JdbcAuthorizationService(
      * 폐기 요청에 접근 토큰이 오면 라이브러리가 "없음" 으로 받아 성공으로 답한다.
      */
     override fun findByToken(token: String, tokenType: OAuth2TokenType?): OAuth2Authorization? {
-        val hash = hashOf(token)
+        val hash = sha256(token)
         return when (tokenType?.value) {
             OAuth2ParameterNames.CODE -> find("authorization_code_hash", hash)
             OAuth2TokenType.REFRESH_TOKEN.value -> find("refresh_token_hash", hash)
@@ -137,14 +141,27 @@ class JdbcAuthorizationService(
             .attribute(Principal::class.java.name, UsernamePasswordAuthenticationToken.authenticated(principalName, null, emptyList()))
 
         rs.getString("authorization_code_hash")?.let { hash ->
-            val code = OAuth2AuthorizationCode(STORED + hash, instant(rs, "authorization_code_issued_at"), instant(rs, "authorization_code_expires_at"))
-            builder.token(code) { it[OAuth2Authorization.Token.INVALIDATED_METADATA_NAME] = rs.getBoolean("authorization_code_invalidated") }
+            val code = OAuth2AuthorizationCode(hash, instant(rs, "authorization_code_issued_at"), instant(rs, "authorization_code_expires_at"))
+            builder.token(code) {
+                it[OAuth2Authorization.Token.INVALIDATED_METADATA_NAME] = rs.getBoolean("authorization_code_invalidated")
+                it[STORED_HASH] = hash
+            }
         }
         rs.getString("refresh_token_hash")?.let { hash ->
-            val refresh = OAuth2RefreshToken(STORED + hash, instant(rs, "refresh_token_issued_at"), instant(rs, "refresh_token_expires_at"))
-            builder.token(refresh) { it[OAuth2Authorization.Token.INVALIDATED_METADATA_NAME] = rs.getBoolean("refresh_token_invalidated") }
+            val refresh = OAuth2RefreshToken(hash, instant(rs, "refresh_token_issued_at"), instant(rs, "refresh_token_expires_at"))
+            builder.token(refresh) {
+                it[OAuth2Authorization.Token.INVALIDATED_METADATA_NAME] = rs.getBoolean("refresh_token_invalidated")
+                it[STORED_HASH] = hash
+            }
         }
         return builder.build()
+    }
+
+    /** 읽은 토큰이면 DB 에 있던 해시를, 새로 발급한 토큰이면 원문의 해시를. */
+    private fun storedHashOf(token: OAuth2Authorization.Token<*>): String {
+        val stored = token.getMetadata<String>(STORED_HASH)
+        val value = token.token.tokenValue
+        return if (stored != null && stored == value) stored else sha256(value)
     }
 
     private fun instant(rs: ResultSet, column: String): Instant = checkNotNull(rs.getObject(column, OffsetDateTime::class.java)).toInstant()
@@ -152,8 +169,8 @@ class JdbcAuthorizationService(
     private fun utc(instant: Instant): OffsetDateTime = OffsetDateTime.ofInstant(instant, ZoneOffset.UTC)
 
     private companion object {
-        /** 읽은 인가의 토큰 값 앞에 붙는 표시. 이 표시가 있으면 값은 이미 해시다. */
-        const val STORED = "stored:"
+        /** 읽은 토큰의 메타데이터에 두는, DB 에 있던 해시. 토큰 값이 이것과 같으면 그 토큰은 읽은 그대로다. */
+        const val STORED_HASH = "workbench.stored-hash"
 
         /** 읽은 시점의 행 버전. 인가의 속성으로 실려 `save` 까지 간다. 없으면 새 인가다. */
         const val VERSION = "workbench.authorization.version"
@@ -177,10 +194,8 @@ class JdbcAuthorizationService(
             where id = ? and version = ?
         """
 
-        /** 저장된 값이면 그대로, 원문이면 SHA-256 16진수로. */
-        fun hashOf(value: String): String {
-            if (value.startsWith(STORED)) return value.removePrefix(STORED)
-            return MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
-        }
+        /** SHA-256 16진수. */
+        fun sha256(value: String): String =
+            MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 }

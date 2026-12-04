@@ -92,6 +92,48 @@ class RefreshTokenRotationTest @Autowired constructor(
         }
     }
 
+    @Test
+    fun `연달아 갱신해도 매번 방금 받은 리프레시 토큰으로 이어진다`() {
+        var token = console.login()["refresh_token"].asString()
+
+        repeat(3) {
+            val next = console.refreshOk(token)["refresh_token"].asString()
+            assertEquals(1, rowsWithRefreshToken(next))
+            token = next
+        }
+    }
+
+    @Test
+    fun `DB 에 남은 해시를 리프레시 토큰으로 내도 받지 않는다`() {
+        val hash = sha256(console.login()["refresh_token"].asString())
+
+        for (forged in listOf(hash, "stored:$hash")) {
+            console.refresh(forged).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.error") { value("invalid_grant") }
+            }
+        }
+    }
+
+    @Test
+    fun `쓴 인가 코드가 다시 오면 그 코드로 받은 리프레시 토큰도 더 쓸 수 없다`() {
+        val code = console.authorizationCode()
+        val refreshToken = console.exchange(code)["refresh_token"].asString()
+
+        assertEquals(400, console.exchangeStatus(code))
+
+        console.refresh(refreshToken).andExpect {
+            status { isBadRequest() }
+            jsonPath("$.error") { value("invalid_grant") }
+        }
+        // 무효 표시만 더해지고 해시는 그대로다. 읽은 토큰을 다시 해시해 저장하면 여기서 달라진다.
+        assertEquals(1, rowsWithRefreshToken(refreshToken))
+        assertEquals(
+            true,
+            jdbc.queryForObject("select refresh_token_invalidated from oauth2_authorization where principal_name = ?", Boolean::class.java, userUuid.toString()),
+        )
+    }
+
     private fun rowText(): String = checkNotNull(
         jdbc.queryForObject("select t::text from oauth2_authorization t where principal_name = ?", String::class.java, userUuid.toString()),
     )
