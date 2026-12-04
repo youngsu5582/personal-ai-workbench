@@ -56,19 +56,19 @@ class GeneratedFilePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `대신 그릴 그림은 쓰임새 이름으로 적히고 없으면 칸이 비어 있다`() {
+    fun `대신 그릴 그림은 크기를 키로 적히고 없으면 칸이 비어 있다`() {
         val thumbnail = FilePreview(storageKey = "thumb-key", width = 512, height = 512, mimeType = "image/webp", fileSize = 4_096)
         val image = FileMetadata.Image(width = 1024, height = 1024, mimeType = "image/png", fileSize = 10)
-        fileRepository.save(GeneratedFile(sha256 = SHA256, taskId = TASK_ID, storageKey = "key", metadata = image, previews = FilePreviews(thumbnail)))
+        fileRepository.save(GeneratedFile(sha256 = SHA256, taskId = TASK_ID, storageKey = "key", metadata = image, previews = FilePreviews(mapOf(512 to thumbnail))))
         fileRepository.save(GeneratedFile(sha256 = SHA256, taskId = TASK_ID, storageKey = "key", metadata = image))
         em.flush(); em.clear()
 
-        val keys = em.createNativeQuery("select previews->'thumbnail'->>'storageKey' from generated_files where task_id = :taskId order by id")
+        val keys = em.createNativeQuery("select previews->'512'->>'storageKey' from generated_files where task_id = :taskId order by id")
             .setParameter("taskId", TASK_ID)
             .resultList
         assertEquals(listOf<Any?>("thumb-key", null), keys)
         val (withPreview, without) = fileRepository.findAllByTaskId(TASK_ID).sortedBy { it.id }
-        assertEquals(FilePreviews(thumbnail), withPreview.previews)
+        assertEquals(FilePreviews(mapOf(512 to thumbnail)), withPreview.previews)
         assertNull(without.previews)
     }
 

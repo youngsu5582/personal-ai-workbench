@@ -153,35 +153,42 @@ class GeneratedFileListApiTest @Autowired constructor(
     }
 
     @Test
-    fun `썸네일이 있으면 해시 아래 주소와 크기를 주고 그 주소로 받는다`() {
+    fun `미리보기가 있으면 파일 아래 크기 경로와 크기를 주고 그 주소로 받는다`() {
         val token = tokenOf("library-thumbnail-owner")
         val thumbnail = byteArrayOf(0x52, 0x49, 0x46, 0x46, 1, 2)
         fileStorage.put("thumb-key", thumbnail, "image/webp")
-        val previews = FilePreviews(FilePreview(storageKey = "thumb-key", width = 910, height = 512, mimeType = "image/webp", fileSize = thumbnail.size))
+        val previews = FilePreviews(mapOf(512 to FilePreview(storageKey = "thumb-key", width = 910, height = 512, mimeType = "image/webp", fileSize = thumbnail.size)))
         val (withThumbnail) = succeedWithFiles(submit(token, IMAGE_OPTION, SharedTestConfig.FAKE_MODEL), "thumb", IMAGE, previews)
         val (without) = succeedWithFiles(submit(token, IMAGE_OPTION, SharedTestConfig.FAKE_MODEL), "plain", IMAGE)
 
         list(token, "image").andExpect {
             jsonPath("$.items[0].file.sha256") { value(without) }
-            // 없으면 칸째 없다. 받는 쪽은 원본으로 그린다.
-            jsonPath("$.items[0].file") { value(not(hasKey("thumbnail"))) }
-            jsonPath("$.items[1].file.thumbnail.url") { value("/api/files/$withThumbnail/thumbnail") }
-            jsonPath("$.items[1].file.thumbnail.width") { value(910) }
-            jsonPath("$.items[1].file.thumbnail.height") { value(512) }
+            // 없으면 빈 목록이다. 받는 쪽은 원본으로 그린다.
+            jsonPath("$.items[0].file.previews.length()") { value(0) }
+            jsonPath("$.items[1].file.previews.length()") { value(1) }
+            jsonPath("$.items[1].file.previews[0].size") { value(512) }
+            jsonPath("$.items[1].file.previews[0].url") { value("/api/files/$withThumbnail/previews/512") }
+            jsonPath("$.items[1].file.previews[0].width") { value(910) }
+            jsonPath("$.items[1].file.previews[0].height") { value(512) }
             // 테스트 보관소는 서명할 수 없다. 원본과 같은 계약이다.
-            jsonPath("$.items[1].file.thumbnail.previewUrl") { doesNotExist() }
+            jsonPath("$.items[1].file.previews[0].previewUrl") { doesNotExist() }
         }
-        val response = mockMvc.get("/api/files/$withThumbnail/thumbnail") { header("Authorization", "Bearer $token") }
+        val response = mockMvc.get("/api/files/$withThumbnail/previews/512") { header("Authorization", "Bearer $token") }
             .andExpect { status { isOk() } }
             .andReturn().response
         assertContentEquals(thumbnail, response.contentAsByteArray)
-        kotlin.test.assertTrue(response.getHeader("Content-Disposition")!!.contains("$withThumbnail-thumbnail.webp"))
+        kotlin.test.assertTrue(response.getHeader("Content-Disposition")!!.contains("$withThumbnail-512.webp"))
 
-        // 썸네일이 없는 것과 남의 것은 바깥에서 갈리지 않는다.
-        mockMvc.get("/api/files/$without/thumbnail") { header("Authorization", "Bearer $token") }
+        // 미리보기가 없는 것 · 만들지 않은 크기 · 남의 것은 바깥에서 갈리지 않는다.
+        mockMvc.get("/api/files/$without/previews/512") { header("Authorization", "Bearer $token") }
             .andExpect { status { isNotFound() } }
-        mockMvc.get("/api/files/$withThumbnail/thumbnail") { header("Authorization", "Bearer ${tokenOf("library-thumbnail-stranger")}") }
+        mockMvc.get("/api/files/$withThumbnail/previews/1024") { header("Authorization", "Bearer $token") }
             .andExpect { status { isNotFound() } }
+        mockMvc.get("/api/files/$withThumbnail/previews/512") { header("Authorization", "Bearer ${tokenOf("library-thumbnail-stranger")}") }
+            .andExpect { status { isNotFound() } }
+        // 크기는 정수다.
+        mockMvc.get("/api/files/$withThumbnail/previews/thumbnail") { header("Authorization", "Bearer $token") }
+            .andExpect { status { isBadRequest() } }
     }
 
     @Test

@@ -1,7 +1,7 @@
 package dev.joyson.aiworkbench.generation.application
 
 import dev.joyson.aiworkbench.generation.domain.downloadFileNameOf
-import dev.joyson.aiworkbench.generation.domain.thumbnailFileNameOf
+import dev.joyson.aiworkbench.generation.domain.previewFileNameOf
 import dev.joyson.aiworkbench.generation.domain.FileKind
 import dev.joyson.aiworkbench.generation.domain.FileLocation
 import dev.joyson.aiworkbench.generation.domain.GeneratedFileFinder
@@ -64,10 +64,10 @@ class GeneratedFileService(
         return redirectTo(location, fileName) ?: streamFrom(location, fileName)
     }
 
-    /** 그 파일의 썸네일을 내려받을 방법. 규칙은 [download] 와 같고, 썸네일이 없어도 `null` 이다. */
-    fun downloadThumbnail(sha256: String, workspaceUuid: UUID): FileDownload? {
-        val location = generatedFileFinder.findOwnedThumbnail(sha256, workspaceUuid) ?: return null
-        val fileName = thumbnailFileNameOf(sha256, location.mimeType)
+    /** 그 파일의 [size] 미리보기를 내려받을 방법. 규칙은 [download] 와 같고, 그 크기가 없어도 `null` 이다. */
+    fun downloadPreview(sha256: String, size: Int, workspaceUuid: UUID): FileDownload? {
+        val location = generatedFileFinder.findOwnedPreview(sha256, size, workspaceUuid) ?: return null
+        val fileName = previewFileNameOf(sha256, size, location.mimeType)
 
         return redirectTo(location, fileName) ?: streamFrom(location, fileName)
     }

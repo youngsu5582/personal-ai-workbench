@@ -36,6 +36,6 @@ interface GeneratedFileFinder {
      */
     fun findAllOwned(workspaceUuid: UUID, kind: FileKind, pageable: Pageable): Slice<OwnedFileRef>
 
-    /** 그 파일의 썸네일 위치. 남의 파일이거나 썸네일이 없으면 `null` 이다 — 둘을 바깥에서 가르지 않는다. */
-    fun findOwnedThumbnail(sha256: String, workspaceUuid: UUID): FileLocation?
+    /** 그 파일의 [size] 미리보기 위치. 남의 파일이거나 그 크기가 없으면 `null` 이다 — 둘을 바깥에서 가르지 않는다. */
+    fun findOwnedPreview(sha256: String, size: Int, workspaceUuid: UUID): FileLocation?
 }

@@ -1,6 +1,5 @@
 package dev.joyson.aiworkbench.generation.api
 
-import com.fasterxml.jackson.annotation.JsonInclude
 import dev.joyson.aiworkbench.generation.application.GeneratedFileView
 import dev.joyson.aiworkbench.generation.application.GenerationJobTaskView
 import dev.joyson.aiworkbench.generation.application.GenerationJobView
@@ -151,9 +150,11 @@ sealed interface FileResponse {
         val height: Int,
         override val mimeType: String,
         override val fileSize: Int,
-        /** 격자에 대신 그릴 작은 그림. 없으면 칸째 없고, 받는 쪽은 원본으로 그린다. */
-        @field:JsonInclude(JsonInclude.Include.NON_NULL)
-        val thumbnail: PreviewResponse? = null,
+        /**
+         * 대신 그릴 작은 그림들. 크기(짧은 변) 순이다. 없으면 빈 목록이고, 받는 쪽은 원본으로 그린다.
+         * 받는 쪽은 그릴 칸에 필요한 크기 이상 중 가장 작은 것을 고른다.
+         */
+        val previews: List<PreviewResponse> = emptyList(),
     ) : FileResponse
 
     data class Audio(
@@ -217,6 +218,8 @@ private fun contentOf(content: String, format: TextFormat): JsonNode = when (for
  * [url] 은 오래 살고 토큰이 필요하며, [previewUrl] 은 바로 그리지만 곧 만료된다.
  */
 data class PreviewResponse(
+    /** 짧은 변(px). 경로의 크기와 같다. */
+    val size: Int,
     val url: String,
     val previewUrl: String?,
     val width: Int,
@@ -230,8 +233,8 @@ internal fun GeneratedFileView.toResponse(): FileResponse {
         is FileMetadata.Image -> FileResponse.Image(
             sha256 = sha256, url = url, previewUrl = previewUrl, downloadUrl = downloadUrl,
             width = metadata.width, height = metadata.height, mimeType = metadata.mimeType, fileSize = metadata.fileSize,
-            thumbnail = thumbnail?.let {
-                PreviewResponse(url = GeneratedFileController.thumbnailPathOf(sha256), previewUrl = it.previewUrl, width = it.width, height = it.height)
+            previews = previews.map {
+                PreviewResponse(size = it.size, url = GeneratedFileController.previewPathOf(sha256, it.size), previewUrl = it.previewUrl, width = it.width, height = it.height)
             },
         )
         is FileMetadata.Audio -> FileResponse.Audio(

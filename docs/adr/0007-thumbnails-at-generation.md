@@ -8,12 +8,12 @@
 
 - 이미지 결과의 **썸네일을 워커가 결과를 보관하는 시점에 만든다.** 요청이 올 때 만들지 않는다.
 - 엔진은 **libvips** 다. 같은 컨테이너의 명령어 프로그램(`vipsthumbnail` · `vipsheader`)을 실행해 부른다 — `VipsImageResizer`. 부르는 쪽은 포트(`ImageResizer`)만 안다.
-- 썸네일은 **짧은 변 512px · WebP** 다. 원본보다 키우지 않고 비율은 원본 그대로다.
+- 미리보기는 **크기(짧은 변, px)로 가른다.** 정해 둔 크기 목록(`FilePreviews.SIZES`)만 만들고, 지금은 **512 하나 · WebP** 다. 원본보다 키우지 않고 비율은 원본 그대로다.
 - 보관소에는 원본과 같은 규칙(`BlobKey`, 내용 주소)으로 쓰고, DB 는 **원본과 같은 행**의 `generated_files.previews` jsonb 에 적는다.
-  - `{"thumbnail": {"storageKey", "width", "height", "mimeType", "fileSize"}}`
-  - 쓰임새는 필드로 가른다(`FilePreviews.thumbnail`). 쓰임새가 늘면 필드를 더한다.
-- **썸네일 실패는 결과를 막지 않는다.** 결과는 성공으로 남고 `previews` 는 비며, 화면은 원본으로 그린다. 이 칸이 생기기 전의 행도 채우지 않는다.
-- 조회 응답의 이미지 파일에 `thumbnail = {url, previewUrl, width, height}` 를 싣는다(없으면 칸째 없음). `url` 은 `/api/files/{sha256}/thumbnail` 이고, 원본의 내려받기와 같은 두 길(서명 주소로 넘김 · 직접 내보냄)과 같은 인가를 탄다.
+  - `{"512": {"storageKey", "width", "height", "mimeType", "fileSize"}}`
+- **미리보기 실패는 결과를 막지 않는다.** 결과는 성공으로 남고 `previews` 는 비며, 화면은 원본으로 그린다. 이 칸이 생기기 전의 행도 채우지 않는다.
+- 조회 응답의 이미지 파일에 `previews = [{size, url, previewUrl, width, height}]` 를 크기 순으로 싣는다(없으면 빈 목록). 받는 쪽은 칸에 필요한 크기 이상 중 가장 작은 것을 고른다.
+- 경로는 **파일 아래** `/api/files/{sha256}/previews/{size}` 다. 원본의 내려받기와 같은 두 길(서명 주소로 넘김 · 직접 내보냄)과 같은 인가를 탄다. 만들지 않은 크기 · 남의 파일 · 미리보기가 없는 파일은 모두 404 다.
 
 ## 문제와 사용자 영향
 
@@ -32,22 +32,26 @@
 ```text
 TaskWorker.store()
   ① 원본 put                              BlobKey(원본 해시)
-  ② ImageResizer.resize(원본, 512)  ──▶   VipsImageResizer: vipsheader → vipsthumbnail → vipsheader
-  ③ 썸네일 put                            BlobKey(썸네일 해시, image/webp)
-  ④ TaskStateWriter.succeed  ── INSERT generated_files (…, previews = {"thumbnail": {…}})
-                                 ②③ 실패 → previews = null, 결과는 성공
+  ② SIZES 마다 ImageResizer.resize(원본, size) ──▶ VipsImageResizer: vipsheader → vipsthumbnail → vipsheader
+  ③ 미리보기 put                          BlobKey(미리보기 해시, image/webp)
+  ④ TaskStateWriter.succeed  ── INSERT generated_files (…, previews = {"512": {…}})
+                                 ②③ 실패 → 그 크기만 빠지고, 다 빠지면 previews = null. 결과는 성공
 
 GET /api/files?kind=image · GET /api/jobs/{uuid}
-  file.thumbnail = {url: /api/files/{sha256}/thumbnail, previewUrl, width, height}
+  file.previews = [{size: 512, url: /api/files/{sha256}/previews/512, previewUrl, width, height}]
+GET /api/files/{sha256}/previews/{size}   ← 원본 /api/files/{sha256} 아래
 ```
 
-- **생성 시점인 이유:** 지금 쓰임새는 격자 하나 · 크기 하나다. 결과가 만들어지는 곳이 워커 하나라, 만드는 김에 하나 더 만들면 이미지 서버 · 캐시 · 주소 서명을 새로 두지 않는다.
+- **생성 시점인 이유:** 지금 크기가 하나다. 결과가 만들어지는 곳이 워커 하나라, 만드는 김에 하나 더 만들면 이미지 서버 · 캐시 · 주소 서명을 새로 두지 않는다.
 - **프로그램 실행인 이유:** 네이티브 처리가 멈추거나 메모리를 먹어도 JVM 이 아니라 그 프로세스만 죽고, 시간 제한을 프로세스 단위로 건다. JDK 를 올리지 않는다. 위키미디어의 썸네일 서버(Thumbor)도 같은 이유로 이미지 처리를 subprocess 로 한다.
 - **한 번에 하나만 실행하는 이유:** 메모리 한도를 JVM 과 나눠 쓴다. 워커가 여러 Task 를 함께 끝내도 프로세스가 겹쳐 뜨지 않게 한다. 한 장이 짧아 줄을 서도 결과가 늦어지지 않는다.
 - **짧은 변인 이유:** 격자는 정사각 칸을 채워 잘라 그린다(`object-cover`). 칸을 채우는 것은 짧은 변이다. 긴 변을 맞추면 16:9 원본의 짧은 변이 칸보다 작아 흐려진다.
 - **WebP 인 이유:** 투명을 담아 원본에 따라 형식을 가르지 않는다. 같은 화질에서 JPEG 보다 작다.
+- **크기를 축으로 두는 이유:** 격자인지 크게 보기인지는 화면이 필요한 크기로 고른다. 쓰임새 이름(썸네일 · 크게 보기)을 함께 두면 `thumbnail/1024` 처럼 이름과 크기가 어긋나는 조합이 생긴다. 기기 밀도에 맞춰 고르는 `srcset` 과 요청 시 생성하는 이미지 서버도 크기를 받는다.
+- **정해 둔 크기만 두는 이유:** 미리 만들어 두는 방식이라 요청할 수 있는 크기는 만든 것뿐이다. 아무 크기나 받으면 만들 것과 보관할 것이 끝없이 는다.
+- **파일 아래 경로인 이유:** 같은 파일의 다른 크기이고, 소유권은 파일 단위로 확인한다. 원본과 같은 해시 검증 · 인가 · 302 흐름을 그대로 쓴다. 식별자를 맨 뒤에 두는 경로(`/files/previews/thumbnail/{size}/{sha256}`)는 접두어로 캐시하는 정적 경로에서 이득인데, 이 경로는 매번 인가하고 `no-store` 로 서명 주소에 넘겨 그 이득이 없다.
 - **같은 행인 이유:** 썸네일을 결과 행으로 넣으면 Task 의 결과 목록 · 라이브러리 · 공개 해시 조회에 결과로 섞인다. 썸네일은 결과가 아니라 결과를 보여 주는 방법이다.
-- **jsonb 인 이유:** 이 값으로 행을 찾거나 집계하지 않고 행과 함께 읽는다. 결과를 기록할 때 한 번 쓰고 고치지 않는다. 쓰임새가 늘어도 칸을 바꾸지 않는다. `metadata`(원본 바이트에서 나온 사실)와는 칸을 나눈다 — 이 칸은 우리가 만든 다른 파일을 가리킨다.
+- **jsonb 인 이유:** 이 값으로 행을 찾거나 집계하지 않고 행과 함께 읽는다. 결과를 기록할 때 한 번 쓰고 고치지 않는다. 크기가 늘어도 칸을 바꾸지 않는다. `metadata`(원본 바이트에서 나온 사실)와는 칸을 나눈다 — 이 칸은 우리가 만든 다른 파일을 가리킨다.
 
 ## 선택하지 않은 대안
 
@@ -59,8 +63,11 @@ GET /api/files?kind=image · GET /api/jobs/{uuid}
 | sharp | Node.js 라이브러리다. 앱이 JVM 이라 별도 Node 서비스가 필요하다 |
 | `webp-imageio`(JNI 로 libwebp 동봉) | 포크가 여럿으로 갈라져 있고, 동봉된 네이티브 라이브러리가 어느 플랫폼을 지원하는지 분명하지 않다 |
 | 썸네일을 `generated_files` 의 새 행으로 넣는다 | 결과 목록 · 라이브러리 · 공개 해시 조회에 썸네일이 결과로 섞인다. 막으려면 모든 조회가 원본인지 걸러야 한다 |
-| `preview_key` 컬럼 하나 | 쓰임새가 하나만 담긴다. 크게 보기 · 비디오 포스터가 오면 마이그레이션으로 옮겨야 한다 |
-| `generated_file_previews` 표 | 지금 쓰임새가 하나라 표 · 엔티티 · 조회가 늘 이유가 없다 |
+| `preview_key` 컬럼 하나 | 크기가 하나만 담긴다. 크기가 늘면 마이그레이션으로 옮겨야 한다 |
+| `generated_file_previews` 표 | 지금 크기가 하나라 표 · 엔티티 · 조회가 늘 이유가 없다 |
+| 쓰임새 이름으로 가른다(`/thumbnail` · `previews.thumbnail`) | 크기가 늘면 쓰임새마다 경로 · 칸을 더한다. 이름과 크기가 어긋나는 조합이 생긴다 |
+| 식별자를 맨 뒤에 둔다(`/files/previews/thumbnail/{size}/{sha256}`) | 원본 경로와 이어지지 않는다. 접두어 캐시의 이득은 매번 인가하고 서명 주소로 넘기는 이 경로에서 생기지 않는다 |
+| 아무 크기나 받는다 | 미리 만든 크기만 있다. 요청 시 생성으로 옮겨도 허용 크기를 정해 두지 않으면 처리 · 캐시가 끝없이 는다 |
 | 썸네일을 `metadata` 에 넣는다 | `metadata` 는 원본 바이트에서 나오는 사실만 담는다 |
 | 기존 행을 백필한다 | 화면이 원본으로 그리면 같은 결과를 얻는다. 요청 시 생성으로 옮기면 백필이 필요 없다 |
 
@@ -74,14 +81,14 @@ GET /api/files?kind=image · GET /api/jobs/{uuid}
 ## 명시적으로 하지 않는 것
 
 - 기존 결과의 백필
-- 크기 여러 개 · `srcset`
+- 512 밖의 크기. 크기 목록에 더하면 그 뒤로 만든 결과부터 생긴다
 - 올린 파일(`uploaded_files`)의 썸네일
 - 비디오 포스터 · 오디오 파형
-- 썸네일 설정 키(크기 · 품질 · 시간 제한). 상수로 둔다
+- 미리보기 설정 키(크기 목록 · 품질 · 시간 제한). 상수로 둔다
 
 ## 다시 검토할 조건
 
-- 크기가 두세 개 이상 필요하다(크게 보기 · `srcset`), 또는 외부 서비스가 임의 크기를 요청한다 → 요청 시 생성하는 이미지 서버로 옮긴다
+- 크기 목록이 두세 개를 넘는다, 또는 외부 서비스가 목록 밖 크기를 요청한다 → 요청 시 생성하는 이미지 서버로 옮긴다. 경로(`/previews/{size}`)는 그대로 둔다
 - 옛 결과에도 썸네일이 필요하다 → 백필보다 요청 시 생성을 먼저 본다
 - 올린 파일도 썸네일이 필요하다 → 두 모듈이 한 이미지 서버를 쓰는 쪽을 본다
 - 썸네일 때문에 워커의 메모리 · CPU 가 모자란다(비디오 포스터 등) → 컨테이너를 나눈다
@@ -90,5 +97,5 @@ GET /api/files?kind=image · GET /api/jobs/{uuid}
 
 ## 관찰할 metric과 log
 
-- `workbench.thumbnail.resize` (outcome=success · failure) — 만들고 보관하는 데 걸린 시간. 한 번에 하나만 돌아 기다린 시간도 든다
-- 실패는 `썸네일을 만들지 못했다` 경고로 남긴다. 사유에 엔진의 출력이 든다(프로그램 없음 · 시간 초과 · 읽을 수 없는 형식)
+- `workbench.preview.resize` (size · outcome=success · failure) — 만들고 보관하는 데 걸린 시간. 한 번에 하나만 돌아 기다린 시간도 든다
+- 실패는 `미리보기를 만들지 못했다` 경고로 크기와 함께 남긴다. 사유에 엔진의 출력이 든다(프로그램 없음 · 시간 초과 · 읽을 수 없는 형식)

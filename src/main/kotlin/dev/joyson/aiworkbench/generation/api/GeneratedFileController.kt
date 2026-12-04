@@ -59,10 +59,19 @@ class GeneratedFileController(
     fun download(scope: WorkspaceContext, @PathVariable @Pattern(regexp = "[0-9a-f]{64}") sha256: String): ResponseEntity<*> =
         respond(generatedFileService.download(sha256, scope.workspaceUuid))
 
-    /** 격자에 그릴 작은 그림. 서명할 수 없는 보관소에서도 그릴 수 있게 원본과 같은 두 길로 내보낸다. */
-    @GetMapping("/{sha256}/thumbnail")
-    fun downloadThumbnail(scope: WorkspaceContext, @PathVariable @Pattern(regexp = "[0-9a-f]{64}") sha256: String): ResponseEntity<*> =
-        respond(generatedFileService.downloadThumbnail(sha256, scope.workspaceUuid))
+    /**
+     * 짧은 변이 [size] 인 미리보기. 서명할 수 없는 보관소에서도 그릴 수 있게 원본과 같은 두 길 · 같은 인가로 내보낸다.
+     *
+     * 파일 **아래**에 둔다 — 같은 파일의 다른 크기이고, 소유권은 파일 단위로 확인한다.
+     * 만들어 둔 크기만 있다. 없는 크기 · 남의 파일 · 미리보기가 없는 파일은 모두 404 다.
+     */
+    @GetMapping("/{sha256}/previews/{size}")
+    fun downloadPreview(
+        scope: WorkspaceContext,
+        @PathVariable @Pattern(regexp = "[0-9a-f]{64}") sha256: String,
+        @PathVariable size: Int,
+    ): ResponseEntity<*> =
+        respond(generatedFileService.downloadPreview(sha256, size, scope.workspaceUuid))
 
     private fun respond(download: FileDownload?): ResponseEntity<*> =
         when (download) {
@@ -92,6 +101,6 @@ class GeneratedFileController(
         /** 응답에 실을 주소. 만드는 곳이 하나여야 경로를 바꿀 때 한 군데만 고친다. */
         fun pathOf(sha256: String): String = "$BASE_PATH/$sha256"
 
-        fun thumbnailPathOf(sha256: String): String = "${pathOf(sha256)}/thumbnail"
+        fun previewPathOf(sha256: String, size: Int): String = "${pathOf(sha256)}/previews/$size"
     }
 }

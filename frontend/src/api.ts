@@ -63,10 +63,10 @@ export type Job = {
     finishedAt?: string | null;
     /**
      * 그릴지 재생할지는 `mimeType` 으로 가른다. 이미지는 가로 · 세로, 오디오는 재생 길이(초)가 있다.
-     * `thumbnail` 은 격자 · 아이콘에 대신 그릴 작은 그림이다. 없으면 원본으로 그린다.
+     * `previews` 는 대신 그릴 작은 그림들이다. 크기(짧은 변) 순이고, 없으면 원본으로 그린다 — [previewAtLeast].
      */
     files: { url: string; previewUrl: string | null; downloadUrl?: string | null; sha256: string; mimeType: string; fileSize?: number; width?: number; height?: number; durationSeconds?: number;
-      thumbnail?: { url: string; previewUrl: string | null; width: number; height: number } }[];
+      previews?: Preview[] }[];
     texts: { content: unknown }[];
     decisions: { answers: unknown[] }[];
   }[];
@@ -74,6 +74,15 @@ export type Job = {
 export type JobList = { items: Job[]; hasNext: boolean };
 /** 결과 파일 하나. 작업 상세의 결과 파일과 같은 모양이다. */
 export type GeneratedFile = Job["tasks"][number]["files"][number];
+/** 대신 그릴 그림 하나. `size` 는 짧은 변(px)이고 `url` 은 파일 아래 크기 경로다. */
+export type Preview = { size: number; url: string; previewUrl: string | null; width: number; height: number };
+/**
+ * 짧은 변이 [shortEdge] 이상인 미리보기 중 가장 작은 것. 없으면 `undefined` 라 원본으로 그린다.
+ * 칸의 CSS 크기에 화면 밀도(보통 2)를 곱해 넘긴다 — 더 작은 것을 고르면 흐려진다.
+ */
+export function previewAtLeast(file: GeneratedFile, shortEdge: number): Preview | undefined {
+  return (file.previews ?? []).filter(p => p.size >= shortEdge).sort((a, b) => a.size - b.size)[0];
+}
 /** 라이브러리가 가르는 종류. 서버의 `kind` 값과 같다. */
 export type FileKind = "image" | "audio";
 /** 라이브러리 항목 — 결과 파일과 그것을 만든 작업. `prompt` 는 이미지면 프롬프트, TTS 면 읽은 글이다. */

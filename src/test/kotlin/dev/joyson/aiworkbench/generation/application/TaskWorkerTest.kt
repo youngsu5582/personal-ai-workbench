@@ -122,7 +122,7 @@ class TaskWorkerTest @Autowired constructor(
 
     /** 지표는 컨텍스트가 공유돼 앞선 테스트의 기록이 남아 있다. 차이로 본다. */
     private fun thumbnailCount(outcome: String): Long =
-        meterRegistry.find("workbench.thumbnail.resize").tag("outcome", outcome).timer()?.count() ?: 0L
+        meterRegistry.find("workbench.preview.resize").tag("size", "512").tag("outcome", outcome).timer()?.count() ?: 0L
 
     /** 썸네일을 보지 않는 테스트의 기본값. 보관소에 쓴 개수를 원본만으로 셀 수 있게 만들지 않는다. */
     private val noThumbnail = object : ImageResizer {
@@ -221,7 +221,7 @@ class TaskWorkerTest @Autowired constructor(
     }
 
     @Test
-    fun `썸네일을 만들면 원본처럼 내용 주소에 보관하고 같은 행에 적는다`() {
+    fun `미리보기를 만들면 원본처럼 내용 주소에 보관하고 같은 행에 크기로 적는다`() {
         val (job, task) = newTask()
         val thumbnail = byteArrayOf(0x52, 0x49, 0x46, 0x46)
         val successBefore = thumbnailCount("success")
@@ -236,16 +236,16 @@ class TaskWorkerTest @Autowired constructor(
 
         workerWith(provider { success() }, imageResizer = resizer).process(task.id!!)
 
-        val preview = assertNotNull(generatedFileRepository.findAllByTaskId(task.id!!).single().previews?.thumbnail)
+        val preview = assertNotNull(generatedFileRepository.findAllByTaskId(task.id!!).single().previews?.bySize?.get(512))
         assertEquals(BlobKey.of(job.workspaceUuid, Sha256.of(thumbnail), "image/webp").value, preview.storageKey)
         assertContentEquals(thumbnail, storage.read(preview.storageKey))
         assertEquals(listOf(512, 288, "image/webp", thumbnail.size), listOf(preview.width, preview.height, preview.mimeType, preview.fileSize))
-        assertEquals(512, askedEdge, "짧은 변이 격자 칸을 채우는 크기로 요청한다")
+        assertEquals(512, askedEdge, "정해 둔 크기를 짧은 변으로 요청한다")
         assertEquals(1L, thumbnailCount("success") - successBefore)
     }
 
     @Test
-    fun `썸네일을 못 만들어도 결과는 성공이고 그릴 그림 칸만 비어 있다`() {
+    fun `미리보기를 못 만들어도 결과는 성공이고 그릴 그림 칸만 비어 있다`() {
         val (job, task) = newTask()
         val failureBefore = thumbnailCount("failure")
 
