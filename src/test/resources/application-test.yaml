@@ -38,7 +38,7 @@ spring:
   sql:
     init:
       mode: always
-      schema-locations: classpath:db/migration/V23__oauth2_authorization.sql
+      schema-locations: classpath:db/migration/V24__oauth2_authorization.sql
 
   security:
     oauth2:

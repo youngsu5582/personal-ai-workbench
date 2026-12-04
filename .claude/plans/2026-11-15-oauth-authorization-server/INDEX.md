@@ -80,7 +80,7 @@ Status: active
 
 - 리프레시 토큰 수명은 14일이다(`authserver.refresh-token-ttl`, 환경변수 `AUTH_REFRESH_TOKEN_TTL`). 접근 토큰은 15분 그대로. 회전할 때마다 수명이 새로 시작하므로, 14일 동안 한 번도 쓰지 않으면 다시 로그인한다.
 - 회전은 `TokenSettings.reuseRefreshTokens(false)` 가 켠다. 라이브러리의 기본은 `true` 라 켜지 않으면 같은 리프레시 토큰을 돌려쓴다.
-- **발급한 인가의 저장소는 라이브러리의 JDBC 저장소가 아니라 직접 구현한다**(`JdbcAuthorizationService`, 테이블은 `V23__oauth2_authorization.sql`). 라이브러리 것은 토큰 원문 · 접근 토큰 · 로그인 정보를 JSON 으로 통째로 둔다.
+- **발급한 인가의 저장소는 라이브러리의 JDBC 저장소가 아니라 직접 구현한다**(`JdbcAuthorizationService`, 테이블은 `V24__oauth2_authorization.sql`). 라이브러리 것은 토큰 원문 · 접근 토큰 · 로그인 정보를 JSON 으로 통째로 둔다.
   - 토큰은 SHA-256 해시로 둔다. 접근 토큰은 두지 않는다(API 는 서명만 검증하고, 접근 토큰을 조회하거나 폐기하지 않는다).
   - 인가 요청은 `redirect_uri` · PKCE 대조에 쓰는 값만 열로 둔다. 로그인한 사람은 이름(사용자 UUID)뿐이다.
   - 읽은 인가는 토큰 원문을 모른다. 라이브러리가 읽은 인가를 고쳐 다시 저장하므로, 읽을 때 값 자리와 토큰 메타데이터에 같은 해시를 두고, 저장할 때 **값이 메타데이터와 같을 때만** 이미 해시로 본다. 표시를 값에 붙이면 밖에서 같은 표시를 붙여 보낸 값도 해시로 믿게 된다. 라이브러리는 같은 종류의 새 토큰에 옛 메타데이터를 물려주므로(`TokenMetadataCarryOverTest`) 메타데이터만 보고 판단하지 않는다.
@@ -89,7 +89,7 @@ Status: active
   - 비관적 잠금(`select ... for update`)을 쓰지 않은 이유: 라이브러리가 찾기와 저장을 따로 부르므로 그 사이를 한 트랜잭션으로 묶으려면 라이브러리 밖의 트랜잭션 경계를 바꿔야 한다. 충돌도 드물다(단일 사용자, 탭 두 개 정도). 또 줄을 세우면 정상 클라이언트의 중복 요청이 라이브러리의 "쓴 코드가 다시 오면 그 코드로 발급된 토큰을 무효로 한다" 규칙에 걸려 이긴 쪽의 토큰까지 무효가 된다.
 - **만료된 인가는 `ExpiredAuthorizationCleaner` 가 한 시간마다 지운다.** 기준은 인가 코드와 리프레시 토큰 중 늦은 만료 시각이 지난 행이다. 리프레시 토큰은 갱신할 때마다 만료가 다시 시작하므로 쓰고 있는 인가는 남는다. 설정 키는 만들지 않았다.
 - 등록된 클라이언트는 아직 메모리다(`InMemoryRegisteredClientRepository`). 코드에 고정된 하나라 DB 에 둘 이유가 없다.
-- 테스트는 Flyway 를 켜지 않으므로 `application-test.yaml` 이 `V23__oauth2_authorization.sql` 을 스키마 초기화로 직접 실행한다(`if not exists` 라 컨텍스트마다 다시 돌아도 된다).
+- 테스트는 Flyway 를 켜지 않으므로 `application-test.yaml` 이 `V24__oauth2_authorization.sql` 을 스키마 초기화로 직접 실행한다(`if not exists` 라 컨텍스트마다 다시 돌아도 된다).
 
 ## PR 3 에서 드러난 것
 
