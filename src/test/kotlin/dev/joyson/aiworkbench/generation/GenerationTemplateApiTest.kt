@@ -233,4 +233,96 @@ class GenerationTemplateApiTest @Autowired constructor(
         mvc.delete(path) { header("Authorization", "Bearer $token"); header("X-Workspace-Id", serviceB.toString()) }.andExpect { status { isNotFound() } }
         mvc.post("$path/jobs") { header("Authorization", "Bearer $token"); header("X-Workspace-Id", serviceB.toString()); contentType = MediaType.APPLICATION_JSON; content = """{"model":"${SharedTestConfig.FAKE_TEXT_MODEL}"}""" }.andExpect { status { isNotFound() } }
     }
+
+    private fun jobOf(token: String, uuid: Any) = mvc.get("/api/jobs/$uuid") { header("Authorization", "Bearer $token") }
+
+    /** 이름은 접수 때 채워 남고, 템플릿 이름은 지금의 것을 읽는다. 템플릿을 지워도 어디서 왔는지는 남는다. */
+    @Test
+    fun `작업 이름 틀을 저장하고 실행한 작업에 템플릿과 채운 이름을 남긴다`() {
+        val (_, token) = token("template-job-name")
+        create(token, """{"name":"요약","option":$textOption,"jobName":"요약 · {{slug}}"}""").andExpect { status { isBadRequest() } }
+        val created = create(token, """{"name":"요약","option":$textOption,"jobName":"{{role}} 의 요약"}""").andExpect {
+            status { isCreated() }
+            jsonPath("$.jobName") { value("{{role}} 의 요약") }
+        }.andReturn()
+        val templateUuid = JsonMapper.shared().readTree(created.response.contentAsString).get("uuid").stringValue()
+        val submitted = mvc.post("/api/templates/$templateUuid/jobs") {
+            header("Authorization", "Bearer $token")
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"variables":{"role":"편집자","request":"요약해"},"model":"${SharedTestConfig.FAKE_TEXT_MODEL}"}"""
+        }.andExpect { status { isAccepted() } }.andReturn()
+        val jobUuid = JsonMapper.shared().readTree(submitted.response.contentAsString).get("uuid").stringValue()
+
+        jobOf(token, jobUuid).andExpect {
+            jsonPath("$.name") { value("편집자 의 요약") }
+            jsonPath("$.template.uuid") { value(templateUuid) }
+            jsonPath("$.template.name") { value("요약") }
+        }
+        mvc.put("/api/templates/$templateUuid") {
+            header("Authorization", "Bearer $token")
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"name":"새 요약","option":$textOption,"jobName":"바뀐 틀"}"""
+        }.andExpect { status { isOk() } }
+        jobOf(token, jobUuid).andExpect {
+            jsonPath("$.name") { value("편집자 의 요약") }
+            jsonPath("$.template.name") { value("새 요약") }
+        }
+        mvc.delete("/api/templates/$templateUuid") { header("Authorization", "Bearer $token") }.andExpect { status { isNoContent() } }
+        jobOf(token, jobUuid).andExpect {
+            jsonPath("$.name") { value("편집자 의 요약") }
+            jsonPath("$.template.uuid") { value(templateUuid) }
+            jsonPath("$.template.name") { value(null) }
+        }
+    }
+
+    @Test
+    fun `작업 목록은 작업 이름과 템플릿 이름에서 찾고 템플릿으로 거른다`() {
+        val (owner, token) = token("template-job-search")
+        val workspace = assertNotNull(workspaces.findDefaultUuid(owner))
+        val model = SharedTestConfig.FAKE_TEXT_MODEL
+        val meta = templates.create(owner, "블로그 · 메타데이터", TextGenerateOption(prompt = "{{title}} 의 메타데이터"), 0, workspace, jobName = "메타데이터 · {{title}}")
+        val translate = templates.create(owner, "블로그 · 번역", TextGenerateOption(prompt = "{{title}} 를 번역해"), 0, workspace)
+        fun run(template: UUID, title: String) = assertNotNull(templates.submit(owner, template, mapOf("title" to title), emptyList(), model, 1, workspace)).uuid.toString()
+        val tls = run(meta.uuid, "TLS 는 어떻게 HTTPS 를 지키나")
+        val kraft = run(meta.uuid, "KRaft 100% 이해하기")
+        val translated = run(translate.uuid, "TLS 는 어떻게 HTTPS 를 지키나")
+        // 프롬프트에만 있는 말은 찾지 않는다.
+        mvc.post("/api/jobs") {
+            header("Authorization", "Bearer $token")
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"option":{"type":"text-generate","prompt":"TLS 를 설명해"},"model":"$model","taskCount":1}"""
+        }.andExpect { status { isAccepted() } }
+        val (otherOwner, _) = token("template-job-search-other")
+        val otherWorkspace = assertNotNull(workspaces.findDefaultUuid(otherOwner))
+        val otherMeta = templates.create(otherOwner, "메타데이터", TextGenerateOption(prompt = "{{title}}"), 0, otherWorkspace, jobName = "{{title}}")
+        templates.submit(otherOwner, otherMeta.uuid, mapOf("title" to "TLS"), emptyList(), model, 1, otherWorkspace)
+
+        fun list(vararg params: Pair<String, String>) = mvc.get("/api/jobs") {
+            header("Authorization", "Bearer $token")
+            params.forEach { (key, value) -> param(key, value) }
+        }
+        list("q" to "tls").andExpect {
+            status { isOk() }
+            jsonPath("$.items.length()") { value(1) }
+            jsonPath("$.items[0].uuid") { value(tls) }
+            jsonPath("$.items[0].name") { value("메타데이터 · TLS 는 어떻게 HTTPS 를 지키나") }
+        }
+        list("q" to " 번역 ").andExpect {
+            jsonPath("$.items.length()") { value(1) }
+            jsonPath("$.items[0].uuid") { value(translated) }
+            jsonPath("$.items[0].name") { value(null) }
+            jsonPath("$.items[0].template.name") { value("블로그 · 번역") }
+        }
+        list("q" to "100%").andExpect { jsonPath("$.items[0].uuid") { value(kraft) }; jsonPath("$.items.length()") { value(1) } }
+        list("q" to "_").andExpect { jsonPath("$.items.length()") { value(0) } }
+        list("template" to "${meta.uuid}").andExpect {
+            jsonPath("$.items.length()") { value(2) }
+            jsonPath("$.items[0].uuid") { value(kraft) }
+            jsonPath("$.items[1].uuid") { value(tls) }
+        }
+        list("q" to "TLS", "template" to "${translate.uuid}").andExpect { jsonPath("$.items.length()") { value(0) } }
+        list("template" to "${otherMeta.uuid}").andExpect { jsonPath("$.items.length()") { value(0) } }
+        list("q" to "가".repeat(101)).andExpect { status { isBadRequest() } }
+        list("template" to "not-a-uuid").andExpect { status { isBadRequest() } }
+    }
 }

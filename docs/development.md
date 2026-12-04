@@ -332,6 +332,15 @@ Content-Type: application/json
 조회 응답의 `inputs[]` 에 참조한 파일이 그릴 주소와 함께 온다. 목록(`GET /api/jobs`)의 항목도 상세와 같은 모양(`GenerationJobDetailResponse`)이고,
 필드마다의 뜻은 `InputFileResponse` 에, 주소를 저장하지 않는 이유는 `InputFileView` 에 있다.
 
+목록은 `q` 와 `template` 으로 거른다. `q` 는 작업 이름(`name`)과 템플릿 이름에서 대소문자 없이 부분 일치로 찾고(100자까지),
+`template` 은 그 템플릿에서 온 작업만 남긴다. 프롬프트 원문은 찾지 않는다 — 이유는 `JobFilter` 에 있다.
+
+```http
+GET /api/jobs?q=TLS&template=<템플릿 uuid>&page=0&size=20
+```
+
+템플릿으로 접수한 작업은 응답에 `template`(`uuid` · 지금의 `name`)과, 템플릿에 작업 이름 틀이 있으면 채운 `name` 이 온다.
+
 S3 호환 보관소에서는 워커가 실행·재시도마다 새 presigned GET URL을 발급하고, OpenAI의
 `POST /v1/images/edits`에 JSON `images[].image_url`로 전달한다. 이미지 바이트는 보관소에서
 Provider로 직접 이동하며, URL은 Job 옵션에 저장하거나 로그에 출력하지 않는다.
@@ -721,6 +730,7 @@ cp .env.example .env   # .env 는 gitignore 된다
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
 AUTH_JWT_SECRET=$(openssl rand -base64 48)   # HS256, 최소 32바이트
+AUTH_CONSOLE_CLIENT_SECRET=$(openssl rand -hex 32)   # 콘솔 백엔드가 인가 서버에 내는 비밀값, 최소 32자. 16진수로 만든다 — base64 의 + · / 는 Basic 인증에서 인코딩이 필요하다
 AUTH_ALLOWED_EMAILS=me@example.com           # 비우면 누구나 로그인된다
 ```
 
@@ -797,5 +807,11 @@ Authorization: Bearer <token>
 {"name":"받아쓰기","option":{"type":"text-generate","prompt":"이 오디오를 들리는 그대로 받아 써"},"inputFileCount":1,"model":"gemini-3.5-flash-lite"}
 ```
 - 판정 템플릿의 `taskCount` 는 1 이다.
+- `jobName` 을 주면 작업 이름의 틀이 된다. 실행할 때 같은 변수로 채운 이름이 작업에 남고, 작업 내역의 제목과 검색에 쓰인다.
+  `option` 에 없는 변수를 쓰면 400 이고, 채우는 규칙은 `TemplateSpec.jobNameOf` 에 있다.
+
+```json
+{"name":"블로그 · 메타데이터 제안","option":{"type":"text-generate","prompt":"포스트 제목: {{title}}\n{{content}}"},"jobName":"메타데이터 · {{title}}"}
+```
 
 완성된 옵션은 Job에 저장되므로 이후 템플릿을 수정하거나 삭제해도 접수된 작업은 바뀌지 않는다. 템플릿으로 만든 Job도 선택한 서비스에 속한다.

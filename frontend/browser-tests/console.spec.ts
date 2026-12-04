@@ -34,18 +34,182 @@ const spoken = {
 async function prepare(page: Page) {
   await page.route("**/auth/handoff", route => route.fulfill({ json: { accessToken: "test-token" } }));
   await page.route("**/api/services", route => route.fulfill({ json: services }));
-  await page.route("**/api/usage**", route => route.fulfill({ json: {
-    calls: 1, succeededCalls: 1, failedCalls: 0,
-    costUsd: "0.10", costComplete: true, byModel: [],
-  } }));
+  await page.route("**/api/usage**", route => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    if (pathname.endsWith("/daily")) {
+      const { from, to, zone } = Object.fromEntries(searchParams);
+      return route.fulfill({ json: { from, to, zone, unit: "day", buckets: [] } });
+    }
+    return route.fulfill({ json: {
+      calls: 1, succeededCalls: 1, failedCalls: 0,
+      costUsd: "0.10", costComplete: true, byModel: [],
+    } });
+  });
   await page.route("**/api/jobs?**", route => route.fulfill({ json:
     route.request().headers()["x-workspace-id"] === "workspace-a"
       ? { items: [summary], hasNext: false } : { items: [], hasNext: false },
   }));
   await page.route("**/api/jobs/job-a", route => route.fulfill({ json: job }));
   await page.route("**/api/models?**", route => route.fulfill({ json: { models: [{ id: "example-model", provider: "example" }] } }));
+  await page.route("**/api/templates", route => route.fulfill({ json: [] }));
   await page.goto("/?login=success");
 }
+
+const usageWarning = "아직 비용이 확인되지 않은 호출이 있어요. 표시된 금액은 확인된 비용의 합계예요.";
+const sevenDaysFrom = "2026-10-29T04:00:00.000Z";
+const usageNow = "2026-11-04T17:00:00.000Z";
+const usageEndpoints = /\/api\/usage(?:\/total)?(?:\/daily)?(?:\?|$)/;
+
+test.describe("사용량 기간과 그래프", () => {
+  test.use({ timezoneId: "America/New_York" });
+
+  async function openUsage(page: Page) {
+    await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "사용량", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "이번 달 사용량" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "일별 호출 및 비용" })).toBeAttached();
+  }
+
+  test("최근 7일은 브라우저 자정부터 조회하고 빈 날짜를 채운다", async ({ page }) => {
+    await page.clock.setFixedTime(new Date(usageNow));
+    await prepare(page);
+    await page.route(usageEndpoints, route => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      const { from, to, zone } = Object.fromEntries(searchParams);
+      if (pathname.endsWith("/daily")) {
+        return route.fulfill({ json: { from, to, zone, unit: "day", buckets: [
+          { start: "2026-10-29", calls: 3, succeededCalls: 2, failedCalls: 1, costUsd: "0.00019000", costKnownCalls: 3, costComplete: true },
+          { start: "2026-11-04", calls: 7, succeededCalls: 6, failedCalls: 1, costUsd: "0.40", costKnownCalls: 2, costComplete: false },
+        ] } });
+      }
+      const previous = to === sevenDaysFrom;
+      return route.fulfill({ json: {
+        calls: previous ? 8 : 10, succeededCalls: 8, failedCalls: 2, costUsd: "1.00", costComplete: false,
+        byModel: [
+          { provider: "Google", model: "모르는 비용", calls: 3, failedCalls: 0, costUsd: null },
+          { provider: "Google", model: "gemini", calls: 4, failedCalls: 1, costUsd: "0.40" },
+          { provider: "OpenAI", model: "gpt", calls: 3, failedCalls: 1, costUsd: "0.60" },
+        ],
+      } });
+    });
+    await openUsage(page);
+
+    const daily = page.waitForRequest(request => request.url().includes("/api/usage/daily"));
+    const previous = page.waitForRequest(request => new URL(request.url()).searchParams.get("to") === sevenDaysFrom);
+    await page.getByRole("radio", { name: "7일", exact: true }).click();
+    expect(Object.fromEntries(new URL((await daily).url()).searchParams)).toEqual({
+      from: sevenDaysFrom, to: usageNow, zone: "America/New_York",
+    });
+    expect(new URL((await previous).url()).searchParams.get("from")).toBe("2026-10-22T15:00:00.000Z");
+    expect((await daily).headers()["x-workspace-id"]).toBe("workspace-a");
+
+    await expect(page.getByRole("heading", { name: "최근 7일 사용량" })).toBeVisible();
+    await expect(page.getByText("10. 29 – 11. 4 · America/New_York")).toBeVisible();
+    await expect(page.getByRole("img", { name: "최근 7일 일별 호출, 최대 11월 4일 7건" })).toBeVisible();
+    const table = page.getByRole("table", { name: "일별 호출 및 비용" });
+    await expect(table.locator("tbody tr")).toHaveCount(7);
+    await expect(table.getByRole("row", { name: /2026\. 10\. 30/ }).getByRole("cell")).toHaveText(["0건", "0건", "$0.00"]);
+    // 서버는 소수 여덟 자리로 준다. 끝의 0 만 지우고 반올림하지 않는다.
+    await expect(table.getByRole("row", { name: /2026\. 10\. 29/ })).toContainText("$0.00019");
+    await expect(table.getByRole("row", { name: /2026\. 11\. 4/ })).toContainText("$0.40 + 미확정");
+    await expect(page.getByText(usageWarning)).toBeVisible();
+    await page.locator('g[data-day="2026-11-04"]').hover();
+    await expect(page.getByRole("tooltip")).toContainText("$0.40 + 미확정");
+
+    await expect(page.getByText("+25% 직전 같은 기간 대비")).toBeVisible();
+    await expect(page.getByText("비용의 60%")).toBeVisible();
+    await expect(page.getByText("3건 · 실패 1")).toBeVisible();
+
+    const totalDaily = page.waitForRequest(request => request.url().includes("/api/usage/total/daily"));
+    await page.getByRole("radio", { name: "전체 서비스" }).click();
+    expect((await totalDaily).headers()["x-workspace-id"]).toBeUndefined();
+    await pickService(page, /^둘째 서비스/);
+    await expect(page.getByRole("heading", { name: "이번 달 사용량" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "현재 서비스" })).toBeChecked();
+  });
+
+  test("직접 선택은 검증을 통과한 날짜를 적용할 때 조회한다", async ({ page }) => {
+    await page.clock.setFixedTime(new Date(usageNow));
+    await prepare(page);
+    await openUsage(page);
+    const requests: string[] = [];
+    page.on("request", request => { if (usageEndpoints.test(request.url())) requests.push(request.url()); });
+
+    await page.getByRole("radio", { name: "직접 선택" }).click();
+    const start = page.getByLabel("시작일");
+    const end = page.getByLabel("종료일");
+    const apply = page.getByRole("button", { name: "적용" });
+    await expect(start).toHaveValue("2026-11-01");
+    await expect(end).toHaveValue("2026-11-04");
+    await expect(end).toHaveAttribute("max", "2026-11-04");
+    await start.fill("2026-08-06");
+    await expect(apply).toBeDisabled();
+    await expect(page.getByText("한 번에 90일까지 볼 수 있어요.")).toBeVisible();
+    await start.fill("2026-11-05");
+    await expect(apply).toBeDisabled();
+    await expect(page.getByText("시작일이 종료일보다 늦어요.")).toBeVisible();
+    await start.fill("2026-11-01");
+    await end.fill("2026-11-05");
+    await expect(apply).toBeDisabled();
+    await end.fill("2026-11-02");
+    await expect(apply).toBeEnabled();
+    expect(requests).toEqual([]);
+
+    const daily = page.waitForRequest(request => request.url().includes("/api/usage/daily"));
+    await apply.click();
+    expect(Object.fromEntries(new URL((await daily).url()).searchParams)).toEqual({
+      from: "2026-11-01T04:00:00.000Z", to: "2026-11-03T05:00:00.000Z", zone: "America/New_York",
+    });
+    await expect(page.getByRole("heading", { name: "선택한 기간 사용량" })).toBeVisible();
+    await expect(page.getByText("11. 1 – 11. 2 · America/New_York")).toBeVisible();
+    await expect(page.getByRole("table", { name: "일별 호출 및 비용" }).locator("tbody tr")).toHaveCount(2);
+  });
+
+  test("자정에도 오늘을 포함하고 모바일에서 일별 표가 화면 밖으로 넘치지 않는다", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-11-04T05:00:00.000Z"));
+    await prepare(page);
+    await openUsage(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    const daily = page.waitForRequest(request => request.url().includes("/api/usage/daily"));
+    await page.getByRole("radio", { name: "90일", exact: true }).click();
+    expect(Object.fromEntries(new URL((await daily).url()).searchParams)).toEqual({
+      from: "2026-08-07T04:00:00.000Z", to: "2026-11-04T05:00:00.001Z", zone: "America/New_York",
+    });
+    const table = page.getByRole("table", { name: "일별 호출 및 비용" });
+    await expect(table.locator("tbody tr")).toHaveCount(90);
+    await expect(table.locator("tbody tr").last()).toContainText("2026. 11. 4");
+    await expect.poll(() => page.locator("main").evaluate(main => ({
+      horizontal: document.documentElement.scrollWidth - innerWidth,
+      vertical: document.documentElement.scrollHeight - Math.max(innerHeight, Math.ceil(main.getBoundingClientRect().bottom)),
+    }))).toEqual({ horizontal: 0, vertical: 0 });
+  });
+
+  test("직전 기간 오류는 증감만 숨기고 지원하지 않는 단위는 안내한다", async ({ page }) => {
+    await page.clock.setFixedTime(new Date(usageNow));
+    await prepare(page);
+    await page.route(usageEndpoints, route => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      const { from, to, zone } = Object.fromEntries(searchParams);
+      if (pathname.endsWith("/daily")) return route.fulfill({ json: { from, to, zone, unit: "month", buckets: [] } });
+      if (to !== usageNow) return route.fulfill({ status: 500 });
+      return route.fallback();
+    });
+    await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "사용량", exact: true }).click();
+    await expect(page.getByText("이 기간은 아직 그래프로 볼 수 없어요.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "모델별 사용량" })).toBeVisible();
+    await expect(page.getByText("직전 같은 기간 대비")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+});
+
+test("대시보드 사용량 카드는 기존 이번 달 합계만 요청한다", async ({ page }) => {
+  const requests: URL[] = [];
+  page.on("request", request => { if (usageEndpoints.test(request.url())) requests.push(new URL(request.url())); });
+  await prepare(page);
+  await expect(page.getByRole("heading", { name: "이번 달 사용량" })).toBeVisible();
+  await expect(page.getByText("이 기간에 기록된 모델 사용량이 없어요.")).toBeVisible();
+  expect(requests.map(url => url.pathname + url.search)).toEqual(["/api/usage"]);
+});
 
 test("최근 작업 상세를 보고 서비스를 전환하면 이전 결과가 사라진다", async ({ page }) => {
   await prepare(page);
@@ -164,6 +328,55 @@ test("작업 내역은 날짜로 묶고 상태를 결과 수로 가른 배지 �
   await expect(single).toContainText("성공");
   await expect(single).not.toContainText("/ 1");
   await expect(page.getByText("처리 종료")).toHaveCount(0);
+});
+
+test("작업 내역은 작업 이름 · 템플릿 이름을 제목으로 보이고 이름과 템플릿으로 찾는다", async ({ page }) => {
+  await prepare(page);
+  const named = { ...job, uuid: "job-n", option: { type: "text-generate", prompt: "다음 기술 블로그 포스트에 맞는 메타데이터를 제안해주세요." },
+    name: "메타데이터 · TLS 는 어떻게 HTTPS 를 지키나", template: { uuid: "t-meta", name: "블로그 · 메타데이터" } };
+  const unnamed = { ...job, uuid: "job-u", option: { type: "text-generate", prompt: "다음 한국어 블로그 글을 영어로 번역해 주세요." },
+    name: null, template: { uuid: "t-trans", name: "블로그 · 번역" } };
+  const removed = { ...job, uuid: "job-d", option: { type: "text-generate", prompt: "지운 템플릿의 요청" }, name: null, template: { uuid: "t-gone", name: null } };
+  const queries: URLSearchParams[] = [];
+  await page.route("**/api/templates", route => route.fulfill({ json: [{ uuid: "t-meta", name: "블로그 · 메타데이터" }, { uuid: "t-trans", name: "블로그 · 번역" }] }));
+  await page.route("**/api/jobs?**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    queries.push(params);
+    const items = params.get("template") ? [] : params.get("q") ? [named] : [named, unnamed, removed, job];
+    return route.fulfill({ json: { items, hasNext: false } });
+  });
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "작업 내역", exact: true }).click();
+
+  await expect(page.getByRole("button", { name: /^메타데이터 · TLS 는 어떻게 HTTPS 를 지키나 블로그 · 메타데이터 · 텍스트/ })).toBeVisible();
+  // 이름 틀이 없으면 템플릿 이름이 제목이고, 같은 이름을 둘째 줄에 다시 쓰지 않는다.
+  const byTemplate = page.getByRole("button", { name: /^블로그 · 번역 텍스트/ });
+  await expect(byTemplate).toBeVisible();
+  await expect(byTemplate).not.toContainText("블로그 · 번역 · 블로그 · 번역");
+  await expect(page.getByRole("button", { name: /^지운 템플릿의 요청 삭제된 템플릿 · 텍스트/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^예시 요청 텍스트/ })).toBeVisible();
+
+  await page.getByRole("searchbox", { name: "작업 이름으로 찾기" }).fill("  TLS ");
+  await expect(page.getByText(/검색되지 않아요/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /예시 요청/ })).toHaveCount(0);
+  expect(queries.at(-1)?.get("q")).toBe("TLS");
+  expect(queries.at(-1)?.get("page")).toBe("0");
+
+  await page.getByRole("combobox", { name: "템플릿으로 거르기" }).click();
+  await page.getByRole("option", { name: "블로그 · 번역", exact: true }).click();
+  await expect(page.getByText("찾는 작업이 없어요")).toBeVisible();
+  expect(queries.at(-1)?.get("template")).toBe("t-trans");
+  expect(queries.at(-1)?.get("q")).toBe("TLS");
+});
+
+test("작업 상세는 작업 이름을 머리에, 템플릿을 작업 정보에 보인다", async ({ page }) => {
+  await prepare(page);
+  const named = { ...job, name: "메타데이터 · TLS 는 어떻게 HTTPS 를 지키나", template: { uuid: "t-meta", name: "블로그 · 메타데이터" } };
+  await page.route("**/api/jobs?**", route => route.fulfill({ json: { items: [named], hasNext: false } }));
+  await page.route("**/api/jobs/job-a", route => route.fulfill({ json: named }));
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "작업 내역", exact: true }).click();
+  await page.getByRole("button", { name: /메타데이터 · TLS/ }).click();
+  await expect(page.getByRole("heading", { name: "메타데이터 · TLS 는 어떻게 HTTPS 를 지키나" })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: "블로그 · 메타데이터" })).toBeVisible();
 });
 
 test("글 생성의 오디오 첨부는 첨부 파일로 세고 오디오로 그린다", async ({ page }) => {

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Dashboard } from "./features/dashboard/dashboard";
 import { JobsPanel } from "./features/jobs/jobs";
 import { Login } from "./features/auth/login";
 import { ServicePicker, ServicesPanel } from "./features/services/services";
-import { UsagePanel } from "./features/usage/usage";
+import { UsageLoading } from "./features/usage/usage";
 import { StudioPanel } from "./features/studio/studio";
 import { KeysPanel } from "./features/api-keys/keys";
 import { TemplatesPanel } from "./features/templates/templates";
@@ -34,6 +34,8 @@ import { PageHeader } from "./shared/ui/page-header";
 import { Segmented } from "./shared/ui/segmented";
 import { Card } from "./shared/ui/surface";
 import "./shared/ui/design-system.css";
+
+const UsagePage = lazy(() => import("./features/usage/usage-page"));
 
 type Page =
   "home" | "studio" | "jobs" | "templates" | "library" | "usage" | "services" | "keys" | "settings";
@@ -144,7 +146,9 @@ function App() {
             : loading)}
           {page === "usage" && <>
             <PageHeader eyebrow="Insights" title="사용량" description="서비스별 AI 사용량과 비용을 살펴보세요." />
-            {workspace && <UsagePanel key={workspace} token={token} workspace={workspace} />}
+            {workspace && <Suspense fallback={<UsageLoading />}>
+              <UsagePage key={workspace} token={token} workspace={workspace} />
+            </Suspense>}
           </>}
           {page === "services" && <>
             <PageHeader eyebrow="Manage" title="서비스 관리" description="서비스마다 작업과 사용량을 분리해서 관리해요." />

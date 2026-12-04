@@ -17,7 +17,28 @@ export type Usage = {
     provider: string;
     model: string;
     calls: number;
+    succeededCalls: number;
+    failedCalls: number;
+    costKnownCalls: number;
     costUsd: string | null;
+  }[];
+};
+export type DailyUsage = {
+  from: string;
+  to: string;
+  zone: string;
+  /** 지원하는 단위는 "day"다. */
+  unit: string;
+  /** 호출이 있었던 날만 날짜순으로 받는다. */
+  buckets: {
+    start: string;
+    calls: number;
+    succeededCalls: number;
+    failedCalls: number;
+    /** 아는 비용만 더한 값이다. 하나도 모르면 null이다. */
+    costUsd: string | null;
+    costKnownCalls: number;
+    costComplete: boolean;
   }[];
 };
 /** 판정의 근거 하나. 글이거나, 파일을 가리키는 참조다. */
@@ -70,6 +91,10 @@ export type Job = {
     texts: { content: unknown }[];
     decisions: { answers: unknown[] }[];
   }[];
+  /** 템플릿의 작업 이름 틀을 실행 변수로 채운 이름. 틀이 없거나 직접 요청이면 `null`. */
+  name?: string | null;
+  /** 템플릿으로 접수했으면 그 템플릿. `name` 은 지금의 템플릿 이름이고, 템플릿을 지웠으면 `null` 이다. */
+  template?: { uuid: string; name: string | null } | null;
 };
 export type JobList = { items: Job[]; hasNext: boolean };
 /** 결과 파일 하나. 작업 상세의 결과 파일과 같은 모양이다. */

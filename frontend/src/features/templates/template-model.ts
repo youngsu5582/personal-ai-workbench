@@ -29,6 +29,8 @@ export type Template = {
   inputFileCount: number;
   /** 실행 요청이 모델을 주지 않을 때 쓰는 모델. */
   model: string | null;
+  /** 작업 이름의 틀. 실행할 때 채운 이름이 작업 내역의 제목이 된다. */
+  jobName?: string | null;
   createdAt: string;
 };
 

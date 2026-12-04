@@ -4,9 +4,12 @@ import dev.joyson.aiworkbench.generation.domain.GeneratedFileRepository
 import dev.joyson.aiworkbench.generation.domain.GeneratedDecisionRepository
 import dev.joyson.aiworkbench.generation.domain.GeneratedTextRepository
 import dev.joyson.aiworkbench.generation.domain.GenerationJob
+import dev.joyson.aiworkbench.generation.domain.GenerationJobFinder
 import dev.joyson.aiworkbench.generation.domain.GenerationJobProgress
 import dev.joyson.aiworkbench.generation.domain.GenerationJobRepository
 import dev.joyson.aiworkbench.generation.domain.GenerationJobTaskRepository
+import dev.joyson.aiworkbench.generation.domain.GenerationTemplateRepository
+import dev.joyson.aiworkbench.generation.domain.JobFilter
 import dev.joyson.aiworkbench.generation.domain.option.AudioGenerateOption
 import dev.joyson.aiworkbench.generation.domain.option.DecisionOption
 import dev.joyson.aiworkbench.generation.domain.option.Effort
@@ -36,7 +39,9 @@ class GenerationJobService(
     private val providerRegistry: ProviderRegistry,
     private val fileSourceResolver: FileSourceResolver,
     private val generationJobRepository: GenerationJobRepository,
+    private val generationJobFinder: GenerationJobFinder,
     private val generationJobTaskRepository: GenerationJobTaskRepository,
+    private val generationTemplateRepository: GenerationTemplateRepository,
     private val generatedFileRepository: GeneratedFileRepository,
     private val generatedTextRepository: GeneratedTextRepository,
     private val generatedDecisionRepository: GeneratedDecisionRepository,
@@ -48,13 +53,14 @@ class GenerationJobService(
 ) {
 
     /**
-     * 선택한 서비스의 작업을 최신 접수순으로 조회한다. 항목은 [findOwned] 와 같은 모양이다 —
+     * 선택한 서비스의 작업을 [filter] 로 걸러 최신 접수순으로 조회한다. 항목은 [findOwned] 와 같은 모양이다 —
      * 요청 · 입력 파일 · 결과물을 함께 담아, 받는 쪽이 항목마다 상세를 다시 묻지 않는다.
      */
     @Transactional(readOnly = true)
-    fun listOwned(workspaceUuid: UUID, page: Int, size: Int): JobListView {
-        val jobs = generationJobRepository.findByWorkspaceUuidOrderByIdDesc(workspaceUuid, PageRequest.of(page, size))
-        return JobListView(items = assemble(jobs.content, workspaceUuid), hasNext = jobs.hasNext())
+    fun listOwned(workspaceUuid: UUID, page: Int, size: Int, filter: JobFilter = JobFilter()): JobListView {
+        val ids = generationJobFinder.findAllOwned(workspaceUuid, filter, PageRequest.of(page, size))
+        val jobs = generationJobRepository.findAllByIdIn(ids.content).associateBy { it.id }
+        return JobListView(items = assemble(ids.content.mapNotNull { jobs[it] }, workspaceUuid), hasNext = ids.hasNext())
     }
 
     /**
@@ -111,6 +117,12 @@ class GenerationJobService(
         val textsByTaskId = generatedTextRepository.findAllByTaskIdIn(taskIds).groupBy { it.taskId }
         val decisionsByTaskId = generatedDecisionRepository.findAllByTaskIdIn(taskIds).groupBy { it.taskId }
 
+        // 템플릿 이름은 작업에 남기지 않고 지금의 이름을 읽는다. 지운 템플릿은 찾지 못해 이름이 비어 있다.
+        val templateUuids = jobs.mapNotNull { it.templateUuid }.distinct()
+        val templateNames = if (templateUuids.isEmpty()) emptyMap() else generationTemplateRepository
+            .findAllByUuidInAndWorkspaceUuid(templateUuids, workspaceUuid)
+            .associate { it.uuid to it.name }
+
         val sources = jobs.flatMap { it.option.fileSources() }
         val previewUrls = fileSourceResolver.issuePreviewUrls(sources, workspaceUuid)
         val mimeTypes = fileSourceResolver.mimeTypesOf(sources, workspaceUuid)
@@ -128,6 +140,7 @@ class GenerationJobService(
                     )
                 },
                 inputs = job.option.fileSources().map { InputFileView(it, previewUrls[it]?.toString(), mimeTypes[it]) },
+                templateName = job.templateUuid?.let { templateNames[it] },
             )
         }
     }

@@ -26,7 +26,7 @@ Status: active — 브랜치 `feat/thumbnail` (워크트리 feat-library 재사�
 - 콘솔은 받은 주소로만 그린다 / 주소 발급(소유권 확인)은 우리 API 만 / 엔진은 포트 뒤
 
 ## Progress
-- [x] 마이그레이션 V22 `previews jsonb` + `FilePreviews` + 영속성 테스트
+- [x] 마이그레이션 V23 `previews jsonb`(main 의 V22 와 겹쳐 옮김) + `FilePreviews` + 영속성 테스트
 - [x] `ImageResizer` 포트 · `VipsImageResizer`(한 번에 하나 · 10초 제한) · conventions.json `Resizer`/`Vips`
 - [x] `VipsImageResizerTest` 통과 — brew libvips 8.18.7 · 운영 기반 이미지(eclipse-temurin:21-jre, amd64) libvips 8.18.0 에서 같은 결과
 - [x] 워커 연결(실패해도 Task 성공) + 응답 `thumbnail` + `/api/files/{sha256}/thumbnail`
@@ -48,7 +48,7 @@ Status: active — 브랜치 `feat/thumbnail` (워크트리 feat-library 재사�
 - [ ] 이후: 부하 테스트 plan
 
 ## Resume Point
-#139 리뷰 · 머지 대기. 머지 뒤 배포 준비 — `deploy/README.md` 를 읽고 운영 DB 백업(V22) → 배포 PR.
+#139 리뷰 · 머지 대기. 머지 뒤 배포 준비 — `deploy/README.md` 를 읽고 운영 DB 백업(V23) → 배포 PR.
 
 ## Files
 - INDEX.md — 이 파일

@@ -13,5 +13,8 @@ interface GenerationTemplateRepository : Repository<GenerationTemplate, Long> {
     /** 해당 범위의 템플릿을 생성 시각 내림차순으로 반환한다. */
     fun findAllByOwnerUserUuidAndWorkspaceUuidOrderByCreatedAtDesc(ownerUserUuid: UUID, workspaceUuid: UUID): List<GenerationTemplate>
 
+    /** 범위 안에서 찾은 것만 돌려준다. 지운 템플릿은 빠진다. */
+    fun findAllByUuidInAndWorkspaceUuid(uuids: Collection<UUID>, workspaceUuid: UUID): List<GenerationTemplate>
+
     fun delete(template: GenerationTemplate)
 }

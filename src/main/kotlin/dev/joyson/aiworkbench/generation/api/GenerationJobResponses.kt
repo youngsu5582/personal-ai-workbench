@@ -45,7 +45,14 @@ data class GenerationJobDetailResponse(
     val taskCount: Int,
     val progress: GenerationJobProgress,
     val tasks: List<TaskResponse>,
+    /** 템플릿의 작업 이름 틀을 실행 변수로 채운 이름. 틀이 없거나 직접 요청이면 `null`. */
+    val name: String?,
+    /** 템플릿으로 접수했으면 그 템플릿. 직접 요청이면 `null`. */
+    val template: TemplateRefResponse?,
 )
+
+/** 작업이 온 템플릿. [name] 은 지금의 템플릿 이름이라 이름을 바꾸면 옛 작업에도 새 이름이 온다. 템플릿을 지웠으면 `null` 이다. */
+data class TemplateRefResponse(val uuid: UUID, val name: String?)
 
 /** 요청이 참조한 파일 하나. [source] 는 `option` 에 적힌 참조와 같은 값이고, 그릴 주소만 여기서 붙는다. */
 data class InputFileResponse(
@@ -183,6 +190,8 @@ fun GenerationJobView.toResponse(): GenerationJobDetailResponse {
         taskCount = taskCount,
         progress = progress,
         tasks = tasks.map { it.toResponse(textFormat) },
+        name = name,
+        template = template?.let { TemplateRefResponse(it.uuid, it.name) },
     )
 }
 

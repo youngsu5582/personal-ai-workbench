@@ -1,11 +1,15 @@
 package dev.joyson.aiworkbench.usage.application
 
+import dev.joyson.aiworkbench.usage.domain.DailyUsageRow
 import dev.joyson.aiworkbench.usage.domain.ProviderCallRepository
 import dev.joyson.aiworkbench.usage.domain.ModelUsageRow
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.UUID
 
 /**
@@ -26,6 +30,38 @@ class UsageService(
     @Transactional(readOnly = true)
     fun summarizeUser(ownerUuid: UUID, from: Instant, to: Instant): UsageSummaryView =
         summarizeRows(repository.summarizeByUser(ownerUuid, from, to), from, to)
+
+    @Transactional(readOnly = true)
+    fun daily(workspaceUuid: UUID, from: Instant, to: Instant, zone: ZoneId): List<DailyUsageView> =
+        repository.summarizeDailyByWorkspace(workspaceUuid, from, to, zone.toPostgresZone()).map { it.toView() }
+
+    @Transactional(readOnly = true)
+    fun dailyUser(ownerUuid: UUID, from: Instant, to: Instant, zone: ZoneId): List<DailyUsageView> =
+        repository.summarizeDailyByUser(ownerUuid, from, to, zone.toPostgresZone()).map { it.toView() }
+
+    /**
+     * PostgreSQL `AT TIME ZONE` 이 [zone] 과 같은 시각으로 읽는 이름.
+     *
+     * 지역 이름(`Asia/Seoul`)은 그대로 통한다. 고정 오프셋은 아니다 — PostgreSQL 은 `+09:00` · `UTC+09:00` 같은
+     * 문자열을 POSIX 표기로 읽어 ISO-8601 과 부호가 반대(UTC−9)가 된다. 그래서 고정 오프셋은 [ZoneId.normalized] 로
+     * 접은 뒤 부호를 뒤집어 넘긴다. `Etc/GMT-9` 처럼 이름이 붙은 고정 오프셋도 여기로 온다.
+     */
+    private fun ZoneId.toPostgresZone(): String {
+        val offset = normalized() as? ZoneOffset ?: return id
+        val seconds = -offset.totalSeconds
+        if (seconds == 0) return "UTC"
+        val sign = if (seconds < 0) "-" else "+"
+        val abs = Math.abs(seconds)
+        return "%s%02d:%02d:%02d".format(sign, abs / 3600, abs % 3600 / 60, abs % 60)
+    }
+
+    private fun DailyUsageRow.toView() = DailyUsageView(
+        day = day,
+        calls = calls,
+        succeededCalls = succeededCalls,
+        costKnownCalls = costKnownCalls,
+        costUsd = costUsd,
+    )
 
     private fun summarizeRows(results: List<ModelUsageRow>, from: Instant, to: Instant): UsageSummaryView {
         val rows = results.map {
@@ -75,3 +111,17 @@ data class ModelUsageView(
     val costKnownCalls: Long,
     val costUsd: BigDecimal?,
 )
+
+/** 하루치 지출. 비용 규칙은 [UsageSummaryView] 와 같다. */
+data class DailyUsageView(
+    val day: LocalDate,
+    val calls: Long,
+    val succeededCalls: Long,
+    val costKnownCalls: Long,
+    val costUsd: BigDecimal?,
+) {
+    val failedCalls: Long get() = calls - succeededCalls
+
+    /** 그날의 합계가 그날 전체를 말하는가. */
+    val costComplete: Boolean get() = calls == costKnownCalls
+}

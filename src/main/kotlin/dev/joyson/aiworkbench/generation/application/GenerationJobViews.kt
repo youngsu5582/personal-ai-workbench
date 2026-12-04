@@ -37,7 +37,14 @@ data class GenerationJobView(
     val tasks: List<GenerationJobTaskView>,
     /** 요청이 참조한 파일. [option] 에 적힌 순서 그대로고, 참조가 없는 종류면 빈 목록이다. */
     val inputs: List<InputFileView> = emptyList(),
+    /** 템플릿의 작업 이름 틀을 채운 이름. 틀이 없거나 직접 요청이면 `null`. */
+    val name: String? = null,
+    /** 템플릿으로 접수했으면 그 템플릿. 직접 요청이면 `null`. */
+    val template: TemplateRefView? = null,
 )
+
+/** 작업이 온 템플릿. [name] 은 지금의 템플릿 이름이고, 템플릿을 지웠으면 `null` 이다. */
+data class TemplateRefView(val uuid: UUID, val name: String?)
 
 /**
  * 요청이 참조한 파일 하나. 참조([source])는 저장된 그대로고, 그릴 주소만 조회할 때 붙인다.
@@ -189,6 +196,7 @@ internal fun GenerationJob.toView(
     progress: GenerationJobProgress,
     tasks: List<GenerationJobTaskView> = emptyList(),
     inputs: List<InputFileView> = emptyList(),
+    templateName: String? = null,
 ): GenerationJobView = GenerationJobView(
     uuid = uuid,
     status = status,
@@ -199,4 +207,6 @@ internal fun GenerationJob.toView(
     progress = progress,
     tasks = tasks,
     inputs = inputs,
+    name = name,
+    template = templateUuid?.let { TemplateRefView(it, templateName) },
 )

@@ -36,6 +36,8 @@ import java.util.UUID
     indexes = [
         // "이 사람이 이번 달 얼마 썼나" 가 이 표의 주된 질문이다.
         Index(name = "idx_provider_calls_owner_called", columnList = "owner_user_uuid, called_at"),
+        // 서비스 하나의 기간 지출. 콘솔의 사용량 화면이 묻는 것이다.
+        Index(name = "idx_provider_calls_workspace_called", columnList = "workspace_uuid, called_at"),
         Index(name = "idx_provider_calls_task", columnList = "task_uuid"),
     ],
 )

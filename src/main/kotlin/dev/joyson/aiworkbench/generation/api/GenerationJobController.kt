@@ -3,6 +3,7 @@ package dev.joyson.aiworkbench.generation.api
 import dev.joyson.aiworkbench.generation.application.GenerationCommand
 import dev.joyson.aiworkbench.generation.application.GenerationJobService
 import dev.joyson.aiworkbench.generation.domain.GenerationJob
+import dev.joyson.aiworkbench.generation.domain.JobFilter
 import dev.joyson.aiworkbench.generation.domain.option.DecisionOption
 import dev.joyson.aiworkbench.generation.domain.option.GenerationOption
 import dev.joyson.aiworkbench.ownership.WorkspaceContext
@@ -24,23 +25,36 @@ import org.springframework.web.server.ResponseStatusException
 import org.springframework.http.HttpStatus
 import java.util.*
 
+/** 검색어 길이의 상한. 작업 이름이 100자 남짓이라 그보다 긴 검색어는 맞을 수 없다. */
+private const val MAX_QUERY_LENGTH = 100
+
 @RestController
 @RequestMapping("/api/jobs")
 class GenerationJobController(
     private val generationJobService: GenerationJobService,
 ) {
 
-    /** 현재 서비스의 작업을 최신순으로 조회한다. */
+    /**
+     * 현재 서비스의 작업을 최신순으로 조회한다.
+     *
+     * [q] 는 작업 이름과 템플릿 이름에서 찾고(앞뒤 공백을 자르고 비면 주지 않은 것과 같다), [template] 은 그 템플릿에서 온 작업만 남긴다.
+     */
     @GetMapping
     fun list(
         scope: WorkspaceContext,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
+        @RequestParam(required = false) q: String?,
+        @RequestParam(required = false) template: UUID?,
     ): GenerationJobListResponse {
         if (page < 0 || size !in 1..50 || page.toLong() * size > Int.MAX_VALUE) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "유효하지 않은 페이지 요청입니다.")
         }
-        val result = generationJobService.listOwned(scope.workspaceUuid, page, size)
+        val query = q?.trim()?.takeIf { it.isNotEmpty() }
+        if (query != null && query.length > MAX_QUERY_LENGTH) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어는 ${MAX_QUERY_LENGTH}자까지입니다.")
+        }
+        val result = generationJobService.listOwned(scope.workspaceUuid, page, size, JobFilter(query, template))
         return GenerationJobListResponse(result.items.map { it.toResponse() }, result.hasNext)
     }
 
