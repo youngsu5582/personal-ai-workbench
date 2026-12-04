@@ -80,6 +80,12 @@ class ConsoleClient(private val mockMvc: MockMvc, private val properties: Authse
         param("refresh_token", refreshToken)
     }
 
+    fun revoke(token: String): ResultActionsDsl = mockMvc.post("/oauth2/revoke") {
+        header("Authorization", basic())
+        contentType = MediaType.APPLICATION_FORM_URLENCODED
+        param("token", token)
+    }
+
     /** 갱신이 성공해야 하는 곳에서 쓴다. 응답의 JSON 을 돌려준다. */
     fun refreshOk(refreshToken: String): JsonNode {
         val response = refresh(refreshToken).andReturn().response
