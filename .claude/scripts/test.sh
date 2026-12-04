@@ -15,7 +15,8 @@ cd "$(dirname "$0")/../.."
 FILTER="${1:-}"
 
 # 지우고 시작한다. 남아 있으면 "이번 실행의 결과" 와 "지난번 결과" 를 구분할 수 없다.
-rm -rf build/test-results/test
+# 하위 모듈(module-*)의 결과도 같은 이유로 지우고 함께 센다.
+rm -rf build/test-results/test module-*/build/test-results/test
 
 # set -e 가 걸려 있으면 실패 시 여기서 끝나 집계를 못 찍는다. 이 구간만 푼다.
 set +e
@@ -28,11 +29,11 @@ STATUS=$?
 set -e
 
 echo
-if [ -d build/test-results/test ]; then
+if compgen -G 'build/test-results/test' >/dev/null || compgen -G 'module-*/build/test-results/test' >/dev/null; then
     python3 - <<'PY'
 import glob, os, re, time
 
-files = glob.glob('build/test-results/test/*.xml')
+files = glob.glob('build/test-results/test/*.xml') + glob.glob('module-*/build/test-results/test/*.xml')
 if not files:
     print("결과 파일이 없다 — 테스트가 돌기 전에 끝났다(대개 컴파일 실패).")
     raise SystemExit

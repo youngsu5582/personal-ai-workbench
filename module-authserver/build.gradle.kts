@@ -32,6 +32,14 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-security-oauth2-authorization-server")
 	// 발급한 인가를 DB 에 둔다.
 	implementation("org.springframework.boot:spring-boot-starter-jdbc")
+	// 라이브러리 클래스를 직접 쓰는 테스트는 이 모듈에만 둘 수 있다. 앱 모듈의 테스트는 그 클래스를 보지 못한다.
+	testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
+}
+
+tasks.test {
+	useJUnitPlatform()
+	// 앱 모듈의 클래스를 고른 `--tests` 필터가 이 모듈에서 아무것도 못 찾아도 빌드를 깨지 않는다.
+	filter { isFailOnNoMatchingTests = false }
 }
 
 kotlin {
