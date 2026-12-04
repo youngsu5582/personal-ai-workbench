@@ -47,6 +47,11 @@ password: workbench
 **Docker가 켜져 있어야 한다.** 테스트는 Testcontainers로 PostgreSQL을 띄우고 거기서 돈다.
 H2를 쓰면 `jsonb`·`uuid`·`timestamp with time zone`·체크 제약이 흉내로만 검증된다.
 
+**libvips 가 설치돼 있어야 한다.** 썸네일은 libvips 의 명령어 프로그램으로 만들고(`VipsImageResizer`),
+그 테스트(`VipsImageResizerTest`)는 실제 프로그램을 부른다. macOS 는 `brew install vips` 다.
+운영 이미지는 [Dockerfile](../Dockerfile) 이, CI 는 [build.yml](../.github/workflows/build.yml) 이 같은 패키지를 설치한다.
+앱을 로컬에서 띄울 때도 없으면 썸네일만 빠지고 결과는 원본으로 그려진다.
+
 컨테이너는 JUnit 세션마다 한 번만 뜬다(`PostgresTestDatabase`). 테스트 클래스는 아무것도 하지 않아도 된다.
 같은 곳에서 **테스트가 `application.yaml` 을 상속하지 않게** 끊는다 — 그러지 않으면 `.env` 가 있는 기계에서만
 개발 DB 주소와 실제 API 키가 테스트로 들어와 결과가 기계마다 갈린다.

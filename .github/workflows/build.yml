@@ -53,6 +53,9 @@ jobs:
       - run: npm run test:browser
         working-directory: frontend
 
+      # 썸네일 테스트가 실제 libvips 로 줄인다. 운영 이미지와 같은 Ubuntu 패키지다.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips-tools
+
       - run: ./gradlew build --no-daemon
 
       - name: 실제 서버와 테스트 DB를 이용한 콘솔 E2E

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp, FileText, ImageOff, ListChecks, RefreshCw, Search } from "lucide-react";
-import { request, type Job, type JobList } from "../../api";
+import { previewAtLeast, request, type Job, type JobList } from "../../api";
 import { AuthenticatedAudio, AuthenticatedImage, fileNameOf } from "../../shared/authenticated-media";
 import { fileFacts } from "../../shared/file-facts";
 import { AudioPlayer } from "../../shared/ui/audio-player";
@@ -148,7 +148,8 @@ function ResultBlock({ text, mono = false }: { text: string; mono?: boolean }) {
 /** 서명 주소가 있는 첫 이미지 결과를 작게 보이고, 없거나 못 그리면 종류 아이콘으로 돌아간다. 오디오는 그릴 수 없어 아이콘이다. */
 function JobThumb({ job }: { job: Job }) {
   const [broken, setBroken] = useState(false);
-  const src = job.tasks.flatMap(t => t.files).find(f => f.previewUrl && !isAudio(f.mimeType))?.previewUrl;
+  // 32px 칸이라 가장 작은 미리보기로 충분하다. 원본은 수 MB 다.
+  const src = job.tasks.flatMap(t => t.files).filter(f => !isAudio(f.mimeType)).map(f => previewAtLeast(f, 64)?.previewUrl ?? f.previewUrl).find(Boolean);
   if (src && !broken) return <img src={src} alt="" className="size-8 shrink-0 rounded-md border border-border bg-background object-cover" onError={() => setBroken(true)} />;
   const Icon = TYPE_ICON[job.type] ?? FileText;
   return <span className={cn("grid size-8 shrink-0 place-items-center rounded-md", TYPE_TILE[job.type] ?? "bg-muted text-muted-foreground")}><Icon className="size-4" aria-hidden="true" /></span>;

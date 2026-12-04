@@ -1,13 +1,14 @@
 # Plan: 결과 이미지 썸네일
 Created: 2026-11-28
-Status: paused — 라이브러리 PR 머지 뒤 main 에서 시작
+Status: active — 브랜치 `feat/thumbnail` (워크트리 feat-library 재사용)
 
 ## 결정
 - 방식: **생성 시점에 미리 만든다(A)**. 요청 시 생성하는 이미지 서버(imgproxy, B)는 아래 신호가 오면 분리
 - 엔진: libvips CLI `vipsthumbnail` 을 subprocess 로. JDK 21 유지(vips-ffm 은 JDK 23+). sharp 는 Node 라 제외
   - subprocess 인 이유: 네이티브 처리가 멈추거나 메모리를 먹어도 JVM 이 아니라 그 프로세스만 죽는다. 시간 제한을 프로세스 단위로 건다(Wikimedia Thumbor 와 같은 이유)
 - 출력: WebP(투명 지원 → 형식 분기 없음), **짧은 변** 512px, 키우지 않음, 품질 ~80(실측으로 조정)
-- 저장: 보관소에 `BlobKey.of(…, sha256(썸네일), "image/webp")` 로 put. DB 는 `generated_files.previews jsonb NULL` 에 `{ thumbnail: {storageKey,width,height,mimeType,fileSize} }` — 같은 INSERT, UPDATE 없음
+- 저장: 보관소에 `BlobKey.of(…, sha256(미리보기), "image/webp")` 로 put. DB 는 `generated_files.previews jsonb NULL` 에 `{ "512": {storageKey,width,height,mimeType,fileSize} }` — 같은 INSERT, UPDATE 없음
+- 계약(#139 리뷰 중 변경): 크기(짧은 변)를 축으로 `/api/files/{sha256}/previews/{size}` · 응답 `file.previews = [{size,url,previewUrl,width,height}]`. 정해 둔 크기(`FilePreviews.SIZES = [512]`)만, 밖의 크기는 404. 쓰임새 이름 · 식별자 맨 뒤 경로는 버림(ADR 0007 대안 표)
   - 새 행(GeneratedFile)으로 넣지 않는다: 결과 목록 · 공개 해시에 섞인다
   - 쓰임새는 Map 키가 아니라 필드(`FilePreviews(thumbnail)`). 작은 값(blurhash · 파형)은 `metadata`, 변환본(압축 오디오)은 previews 아님
 - 코드: domain `ImageResizer` 포트 + infrastructure `VipsImageResizer`. `.claude/conventions.json` 에 `Resizer` · `Vips` 규칙 추가
@@ -25,16 +26,25 @@ Status: paused — 라이브러리 PR 머지 뒤 main 에서 시작
 - 콘솔은 받은 주소로만 그린다 / 주소 발급(소유권 확인)은 우리 API 만 / 엔진은 포트 뒤
 
 ## Progress
-- [ ] Docker 빌드로 libvips-tools 의 WebP 쓰기 · 이미지 증가량 확인 (Dockerfile · CI diff 는 사용자 확인 후)
-- [ ] 마이그레이션 `previews jsonb` + `FilePreviews` + 영속성 테스트
-- [ ] `ImageResizer` · `VipsImageResizer` + 단위 테스트(짧은 변 · 키우지 않음 · 투명 · 깨진 바이트 · 시간 초과)
-- [ ] 워커 연결 + 응답 `thumbnail` + `/api/files/{sha256}/thumbnail`
-- [ ] 콘솔 라이브러리 썸네일 사용(폴백 유지)
-- [ ] 실측: 크기 · 처리 시간 → PR 본문
-- [ ] ADR: 썸네일 생성 방식(A vs B, 업계 사례 비교)
+- [x] 마이그레이션 V23 `previews jsonb`(main 의 V22 와 겹쳐 옮김) + `FilePreviews` + 영속성 테스트
+- [x] `ImageResizer` 포트 · `VipsImageResizer`(한 번에 하나 · 10초 제한) · conventions.json `Resizer`/`Vips`
+- [x] `VipsImageResizerTest` 통과 — brew libvips 8.18.7 · 운영 기반 이미지(eclipse-temurin:21-jre, amd64) libvips 8.18.0 에서 같은 결과
+- [x] 워커 연결(실패해도 Task 성공) + 응답 `thumbnail` + `/api/files/{sha256}/thumbnail`
+- [x] 콘솔 라이브러리 · 작업 내역 아이콘이 썸네일 사용(없으면 원본)
+- [x] Dockerfile · build.yml 에 libvips-tools (사용자 확인). 기반 이미지 336MB → 481MB
+- [x] 지표 `workbench.thumbnail.resize` (outcome)
+- [x] 라이브러리 plan Status completed
+- [x] 실측(2048² 노이즈 PNG, 최악): 0.16초 · 최대 RSS 66MB · 5.5MB → 200KB → PR 본문
+- [x] ADR 0007
+- [x] PR [#139](https://github.com/youngsu5582/personal-ai-workbench/pull/139)
+- [x] 계약을 크기 축으로 변경(`/previews/{size}`)
+- [ ] 리뷰 · 머지 → 배포 준비(운영 DB 백업 · 배포 PR)
+- [x] 폴러의 배치 장벽은 #141 이 없앴다(빈 자리만큼 집기 · 폴링 1초). 미리보기는 이미지 Task 경로에만 있어 TTS 에 주지 않는다
+- [ ] 이후: 종류 · Provider 별 자리 나누기는 #141 배포 뒤 대기 시간을 재고 정한다(그쪽 기록을 따른다)
+- [ ] 이후: 부하 테스트 plan
 
 ## Resume Point
-라이브러리 PR(`feat/library`) 머지 확인 → main 에서 워크트리 생성(`.claude/scripts/worktree.sh`) → Progress 첫 항목.
+#139 리뷰 · 머지 대기. 머지 뒤 배포 준비 — `deploy/README.md` 를 읽고 운영 DB 백업(V23) → 배포 PR.
 
 ## Files
 - INDEX.md — 이 파일

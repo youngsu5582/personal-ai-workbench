@@ -23,6 +23,12 @@ RUN ./gradlew bootJar --no-daemon \
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 
+# 결과 이미지의 썸네일을 libvips 명령어 프로그램(vipsthumbnail)으로 만든다 — VipsImageResizer.
+# 앱과 같은 컨테이너라 메모리 한도를 나눠 쓴다. 그래서 앱은 한 번에 하나만 실행한다.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libvips-tools \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN useradd --system --create-home --uid 10001 workbench \
     && mkdir -p /app/var/assets \
     && chown -R workbench:workbench /app

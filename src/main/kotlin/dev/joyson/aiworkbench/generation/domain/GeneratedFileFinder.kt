@@ -35,4 +35,7 @@ interface GeneratedFileFinder {
      * 같은 내용이 여러 번 만들어졌으면 만든 횟수만큼 나온다 — 항목은 해시가 아니라 생성 이력 하나다.
      */
     fun findAllOwned(workspaceUuid: UUID, kind: FileKind, pageable: Pageable): Slice<OwnedFileRef>
+
+    /** 그 파일의 [size] 미리보기 위치. 남의 파일이거나 그 크기가 없으면 `null` 이다 — 둘을 바깥에서 가르지 않는다. */
+    fun findOwnedPreview(sha256: String, size: Int, workspaceUuid: UUID): FileLocation?
 }

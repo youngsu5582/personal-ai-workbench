@@ -11,6 +11,8 @@ import dev.joyson.aiworkbench.generation.domain.GenerationJob
 import dev.joyson.aiworkbench.generation.domain.GenerationJobRepository
 import dev.joyson.aiworkbench.generation.domain.GenerationJobTask
 import dev.joyson.aiworkbench.generation.domain.GenerationJobTaskRepository
+import dev.joyson.aiworkbench.generation.domain.ImageResizer
+import dev.joyson.aiworkbench.generation.domain.ResizedImage
 import dev.joyson.aiworkbench.generation.domain.TaskStatus
 import dev.joyson.aiworkbench.generation.domain.option.AspectRatio
 import dev.joyson.aiworkbench.generation.domain.option.ImageOption
@@ -139,6 +141,10 @@ class TaskPollerTest @Autowired constructor(
         stateWriter = stateWriter,
         callRecorder = callRecorder,
         meterRegistry = meterRegistry,
+        // 처리하지 않고 붙잡혀 있기만 해서 미리보기를 만들 일이 없다.
+        imageResizer = object : ImageResizer {
+            override fun resize(content: ByteArray, shortEdge: Int): ResizedImage = error("폴러 테스트는 미리보기를 만들지 않는다")
+        },
     ) {
         val started = LinkedBlockingQueue<Long>()
         val finished = LinkedBlockingQueue<Long>()

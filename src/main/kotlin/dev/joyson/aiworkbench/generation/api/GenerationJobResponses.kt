@@ -157,6 +157,11 @@ sealed interface FileResponse {
         val height: Int,
         override val mimeType: String,
         override val fileSize: Int,
+        /**
+         * 대신 그릴 작은 그림들. 크기(짧은 변) 순이다. 없으면 빈 목록이고, 받는 쪽은 원본으로 그린다.
+         * 받는 쪽은 그릴 칸에 필요한 크기 이상 중 가장 작은 것을 고른다.
+         */
+        val previews: List<PreviewResponse> = emptyList(),
     ) : FileResponse
 
     data class Audio(
@@ -217,6 +222,19 @@ private fun contentOf(content: String, format: TextFormat): JsonNode = when (for
     is TextFormat.JsonSchema -> JsonMapper.shared().readTree(content)
 }
 
+/**
+ * 대신 그릴 그림. 주소 둘은 원본의 [FileResponse.url] · [FileResponse.previewUrl] 과 같은 뜻이다 —
+ * [url] 은 오래 살고 토큰이 필요하며, [previewUrl] 은 바로 그리지만 곧 만료된다.
+ */
+data class PreviewResponse(
+    /** 짧은 변(px). 경로의 크기와 같다. */
+    val size: Int,
+    val url: String,
+    val previewUrl: String?,
+    val width: Int,
+    val height: Int,
+)
+
 internal fun GeneratedFileView.toResponse(): FileResponse {
     val url = GeneratedFileController.pathOf(sha256)
     // 종류가 늘면 여기서 컴파일이 멈춘다 — 새 종류의 사실이 말없이 응답에서 빠지지 않게.
@@ -224,6 +242,9 @@ internal fun GeneratedFileView.toResponse(): FileResponse {
         is FileMetadata.Image -> FileResponse.Image(
             sha256 = sha256, url = url, previewUrl = previewUrl, downloadUrl = downloadUrl,
             width = metadata.width, height = metadata.height, mimeType = metadata.mimeType, fileSize = metadata.fileSize,
+            previews = previews.map {
+                PreviewResponse(size = it.size, url = GeneratedFileController.previewPathOf(sha256, it.size), previewUrl = it.previewUrl, width = it.width, height = it.height)
+            },
         )
         is FileMetadata.Audio -> FileResponse.Audio(
             sha256 = sha256, url = url, previewUrl = previewUrl, downloadUrl = downloadUrl,

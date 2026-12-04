@@ -2,12 +2,15 @@ package dev.joyson.aiworkbench.generation
 
 import dev.joyson.aiworkbench.IntegrationTest
 import dev.joyson.aiworkbench.generation.domain.FileMetadata
+import dev.joyson.aiworkbench.generation.domain.FilePreview
+import dev.joyson.aiworkbench.generation.domain.FilePreviews
 import dev.joyson.aiworkbench.generation.domain.GeneratedFile
 import dev.joyson.aiworkbench.storage.Sha256
 import jakarta.persistence.EntityManager
 import org.springframework.beans.factory.annotation.Autowired
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * 결과물 메타는 종류마다 모양이 달라 JSON 한 칸에 판별자와 함께 담는다.
@@ -50,6 +53,23 @@ class GeneratedFilePersistenceTest @Autowired constructor(
             .resultList
         assertEquals(listOf<Any?>("image", "audio"), types)
         assertEquals(listOf(image, audio), fileRepository.findAllByTaskId(TASK_ID).sortedBy { it.id }.map { it.metadata })
+    }
+
+    @Test
+    fun `대신 그릴 그림은 크기를 키로 적히고 없으면 칸이 비어 있다`() {
+        val thumbnail = FilePreview(storageKey = "thumb-key", width = 512, height = 512, mimeType = "image/webp", fileSize = 4_096)
+        val image = FileMetadata.Image(width = 1024, height = 1024, mimeType = "image/png", fileSize = 10)
+        fileRepository.save(GeneratedFile(sha256 = SHA256, taskId = TASK_ID, storageKey = "key", metadata = image, previews = FilePreviews(mapOf(512 to thumbnail))))
+        fileRepository.save(GeneratedFile(sha256 = SHA256, taskId = TASK_ID, storageKey = "key", metadata = image))
+        em.flush(); em.clear()
+
+        val keys = em.createNativeQuery("select previews->'512'->>'storageKey' from generated_files where task_id = :taskId order by id")
+            .setParameter("taskId", TASK_ID)
+            .resultList
+        assertEquals(listOf<Any?>("thumb-key", null), keys)
+        val (withPreview, without) = fileRepository.findAllByTaskId(TASK_ID).sortedBy { it.id }
+        assertEquals(FilePreviews(mapOf(512 to thumbnail)), withPreview.previews)
+        assertNull(without.previews)
     }
 
     private companion object {

@@ -942,6 +942,17 @@ test("라이브러리는 이미지를 만든 날로 묶어 격자로 보이고 �
   await expect(page.getByRole("heading", { name: "작업 상세" })).toBeVisible();
 });
 
+test("라이브러리는 칸을 채울 만한 가장 작은 미리보기로 그리고, 없으면 원본으로 그린다", async ({ page }) => {
+  const withPreviews = libraryImage(1, "노을 진 바다", daysAgo(0));
+  const preview = (size: number, color: string) => ({ size, url: `${withPreviews.file.url}/previews/${size}`, previewUrl: swatch(color), width: size, height: size });
+  // 256 은 칸보다 작아 흐리고, 1024 는 필요 이상으로 크다.
+  const previews = [preview(256, "#ef4444"), preview(512, "#22c55e"), preview(1024, "#3b82f6")];
+  await openLibrary(page, () => ({ items: [{ ...withPreviews, file: { ...withPreviews.file, previews } }, libraryImage(2, "눈 덮인 산", daysAgo(0))], hasNext: false }));
+
+  await expect(page.getByRole("img", { name: "노을 진 바다" })).toHaveAttribute("src", previews[1].previewUrl);
+  await expect(page.getByRole("img", { name: "눈 덮인 산" })).toHaveAttribute("src", libraryImage(2, "", "").file.previewUrl);
+});
+
 test("라이브러리에서 오디오로 바꾸면 읽은 글과 재생 칸을 보이고 빈 서비스는 만들기로 안내한다", async ({ page }) => {
   await openLibrary(page, (url, workspace) => {
     if (workspace !== "workspace-a") return { items: [], hasNext: false };

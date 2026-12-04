@@ -1,6 +1,9 @@
 package dev.joyson.aiworkbench.generation.application
 
 import dev.joyson.aiworkbench.generation.domain.FileMetadata
+import dev.joyson.aiworkbench.generation.domain.FilePreview
+import dev.joyson.aiworkbench.generation.domain.FilePreviews
+import dev.joyson.aiworkbench.generation.domain.ImageResizer
 import dev.joyson.aiworkbench.generation.domain.GenerationJob
 import dev.joyson.aiworkbench.generation.domain.GenerationJobTask
 import dev.joyson.aiworkbench.generation.domain.ProviderInfo
@@ -66,6 +69,7 @@ class TaskWorker(
     private val stateWriter: TaskStateWriter,
     private val callRecorder: ProviderCallRecorder,
     private val meterRegistry: MeterRegistry,
+    private val imageResizer: ImageResizer,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -75,6 +79,20 @@ class TaskWorker(
      */
     private val storageWritten = storageWriteTimer(meterRegistry, "success")
     private val storageWriteFailed = storageWriteTimer(meterRegistry, "failure")
+
+    /**
+     * 미리보기 하나를 만들고 보관하는 시간. 크기와 결과로 가른다 — 엔진이 없거나 멈춰 그림 없이 넘어간 수가 여기서 보인다.
+     * 줄이는 엔진은 한 번에 하나만 돌아, 기다린 시간도 함께 든다. 기동할 때 만들어 두어 "0 번" 과 "모른다" 를 가른다.
+     */
+    private val previewResized: Map<Pair<Int, String>, Timer> =
+        FilePreviews.SIZES.flatMap { size -> listOf(OUTCOME_SUCCESS, OUTCOME_FAILURE).map { size to it } }
+            .associateWith { (size, outcome) ->
+                Timer.builder("workbench.preview.resize")
+                    .tag("size", size.toString())
+                    .tag("outcome", outcome)
+                    .serviceLevelObjectives(*PREVIEW_BUCKETS)
+                    .register(meterRegistry)
+            }
 
     private fun storageWriteTimer(registry: MeterRegistry, outcome: String): Timer =
         Timer.builder("workbench.storage.write")
@@ -493,7 +511,36 @@ class TaskWorker(
                 revisedPrompt = result.revisedPrompt,
                 providerId = result.providerId,
             ).takeIf { !it.isEmpty },
+            previews = previewsOf(job, result.image),
         )
+    }
+
+    /** 정해 둔 크기마다 미리보기를 만든다. 크기마다 따로 실패하고, 하나도 못 만들면 칸을 비운다. */
+    private fun previewsOf(job: GenerationJob, image: ByteArray): FilePreviews? =
+        FilePreviews.SIZES.mapNotNull { size -> previewOf(job, image, size)?.let { size to it } }
+            .toMap()
+            .takeIf { it.isNotEmpty() }
+            ?.let(::FilePreviews)
+
+    /**
+     * 짧은 변이 [size] 인 그림을 만들어 보관한다. 원본처럼 내용 주소에 쓰므로 다시 돌려도 고아가 생기지 않는다.
+     *
+     * **어떤 실패도 결과를 막지 않는다.** 그림은 결과가 아니라 결과를 보여 주는 방법이라, 못 만들면
+     * 화면이 원본으로 그린다. 그래서 보관소 실패도 여기서 삼킨다 — 원본은 이미 보관됐다.
+     * `Exception` 까지만 잡는다. `OutOfMemoryError` 같은 JVM 의 실패는 삼키지 않는다.
+     */
+    private fun previewOf(job: GenerationJob, image: ByteArray, size: Int): FilePreview? {
+        val mark = TimeSource.Monotonic.markNow()
+        return try {
+            val resized = imageResizer.resize(image, size)
+            val (_, key) = put(job, resized.content, resized.mimeType)
+            previewResized.getValue(size to OUTCOME_SUCCESS).record(mark.elapsedNow().toJavaDuration())
+            FilePreview(storageKey = key, width = resized.width, height = resized.height, mimeType = resized.mimeType, fileSize = resized.content.size)
+        } catch (e: Exception) {
+            previewResized.getValue(size to OUTCOME_FAILURE).record(mark.elapsedNow().toJavaDuration())
+            log.warn("미리보기를 만들지 못했다. 화면은 원본으로 그린다. jobUuid={} 크기={} 사유={}", job.uuid, size, e.message)
+            null
+        }
     }
 
     /** 소리 한 편을 보관한다. 바이트는 받은 그대로다 — 내용 주소라 고치면 공개 식별자가 달라진다. */
@@ -533,6 +580,13 @@ class TaskWorker(
 
     private companion object {
         const val CALL_FAILED = "Provider 호출이 실패했다"
+
+        const val OUTCOME_SUCCESS = "success"
+        const val OUTCOME_FAILURE = "failure"
+
+        /** 한 장이 수백 ms 이고 엔진의 시간 제한이 10초다. 줄을 선 시간까지 담는 범위로 둔다. */
+        val PREVIEW_BUCKETS: Array<Duration> =
+            arrayOf(100L, 250L, 500L, 1_000L, 2_500L, 5_000L, 10_000L).map(Duration::ofMillis).toTypedArray()
 
         /** 객체 하나를 쓰는 데 수 ms 에서 수 초다. 로컬 디스크와 원격 S3 를 함께 담는 범위로 둔다. */
         val STORAGE_WRITE_BUCKETS: Array<Duration> =

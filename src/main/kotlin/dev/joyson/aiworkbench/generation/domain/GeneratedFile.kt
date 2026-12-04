@@ -23,6 +23,10 @@ import java.time.Instant
 fun downloadFileNameOf(sha256: String, mimeType: String): String =
     "$sha256.${MimeTypes.extensionOf(mimeType)}"
 
+/** 미리보기를 받는 쪽이 저장할 이름. 원본의 해시로 짓되, 원본 이름과 겹치지 않게 크기를 붙인다. */
+fun previewFileNameOf(sha256: String, size: Int, mimeType: String): String =
+    "$sha256-$size.${MimeTypes.extensionOf(mimeType)}"
+
 /**
  * 만들어진 결과물 한 개. 바이트 대신 보관소 위치와 메타데이터를 기록한다.
  *
@@ -79,6 +83,15 @@ class GeneratedFile(
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "provider_info", updatable = false)
     val providerInfo: ProviderInfo? = null,
+
+    /**
+     * 이 결과물 대신 화면에 그리는 그림들. 그릴 그림이 없거나 만들지 못했으면 null 이다.
+     *
+     * 결과를 기록할 때 함께 적고 고치지 않는다. 만들지 못한 그림은 나중에 채우지 않고, 화면이 원본으로 그린다.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(updatable = false)
+    val previews: FilePreviews? = null,
 
     @Column(name = "created_at", nullable = false, updatable = false)
     val createdAt: Instant = Instant.now(),

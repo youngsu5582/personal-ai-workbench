@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, AudioLines, FileImage, RefreshCw, Sparkles } from "lucide-react";
-import { request, type FileKind, type LibraryItem, type LibraryList } from "../../api";
+import { previewAtLeast, request, type FileKind, type LibraryItem, type LibraryList } from "../../api";
 import { AuthenticatedAudio, AuthenticatedThumbnail, fileNameOf } from "../../shared/authenticated-media";
 import { errorText } from "../../shared/console-utils";
 import { fileFacts } from "../../shared/file-facts";
@@ -60,10 +60,12 @@ const lineOf = (item: LibraryItem) => item.job.prompt?.replace(/\s+/g, " ").trim
 function ImageTile({ item, token, workspace, onOpenJob }: { item: LibraryItem } & Omit<Props, "onStudio">) {
   const { file, job } = item;
   const line = lineOf(item);
+  // 칸은 최대 240px 이고 2배 화면을 기준으로 고른다. 미리보기가 없으면(만들기 전의 결과 · 만들지 못한 결과) 원본을 받아 줄여 그린다.
+  const source = previewAtLeast(file, 480) ?? file;
   return <li className="flex min-w-0 flex-col gap-1.5">
     <button type="button" onClick={() => onOpenJob(job.uuid)} aria-label={`${line} — 작업 보기`}
       className="group relative m-0 block aspect-square w-full overflow-hidden rounded-lg border border-border bg-muted p-0 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring">
-      <AuthenticatedThumbnail token={token} workspace={workspace} url={file.url} previewUrl={file.previewUrl} alt={line}
+      <AuthenticatedThumbnail token={token} workspace={workspace} url={source.url} previewUrl={source.previewUrl} alt={line}
         className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
       <span aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-gradient-to-t from-black/80 via-black/50 to-transparent px-2.5 pt-8 pb-2 text-left text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:hidden">
