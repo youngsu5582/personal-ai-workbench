@@ -1,5 +1,8 @@
 package dev.joyson.aiworkbench
 
+import dev.joyson.aiworkbench.console.config.ConsoleProperties
+import dev.joyson.aiworkbench.console.domain.AuthorizationServer
+import dev.joyson.aiworkbench.console.infrastructure.HttpAuthorizationServer
 import dev.joyson.aiworkbench.provider.ExternalApiAudioProvider
 import dev.joyson.aiworkbench.provider.ExternalApiAudioRequest
 import dev.joyson.aiworkbench.provider.ExternalApiAudioResponse
@@ -16,9 +19,14 @@ import dev.joyson.aiworkbench.provider.ReasoningEffort
 import dev.joyson.aiworkbench.provider.StopReason
 import dev.joyson.aiworkbench.storage.FileStorage
 import dev.joyson.aiworkbench.storage.PartialContent
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
+import org.springframework.http.client.ClientHttpRequestFactory
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.client.MockMvcClientHttpRequestFactory
+import org.springframework.web.client.RestClient
 
 /**
  * 통합 테스트가 공유하는 바깥 세계.
@@ -78,6 +86,25 @@ class SharedTestConfig {
         override fun voices(model: String) = if (supports(model)) setOf(FAKE_VOICE) else emptySet()
         override fun generateAudio(model: String, request: ExternalApiAudioRequest) =
             ExternalApiAudioResponse(audio = byteArrayOf(1, 2, 3), mimeType = "audio/wav", durationSeconds = 1.0)
+    }
+
+    /**
+     * 콘솔 백엔드는 인가 서버를 HTTP 로 부른다. 테스트는 포트를 열지 않으므로 같은 컨텍스트의 MockMvc 로 보낸다 —
+     * 요청은 인가 서버의 필터 체인을 실제로 지나고, 테스트의 트랜잭션 안에서 돈다.
+     *
+     * MockMvc 는 컨텍스트가 다 뜬 뒤에 만들어지므로 요청할 때 꺼낸다.
+     */
+    @Bean
+    @Primary
+    fun authorizationServerOverMockMvc(mockMvc: ObjectProvider<MockMvc>, properties: ConsoleProperties): AuthorizationServer {
+        val requestFactory = ClientHttpRequestFactory { uri, method ->
+            MockMvcClientHttpRequestFactory(mockMvc.getObject()).createRequest(uri, method)
+        }
+        val restClient = RestClient.builder()
+            .baseUrl(properties.authorizationServerUri)
+            .requestFactory(requestFactory)
+            .build()
+        return HttpAuthorizationServer(restClient, properties.client.id, properties.client.secret, properties.client.redirectUri)
     }
 
     /** 테스트가 실제 디스크에 파일을 남기지 않게 한다. */

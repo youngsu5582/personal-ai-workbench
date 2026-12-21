@@ -82,6 +82,16 @@ workbench:
     audience: workbench-api
     jwt-secret: "test-secret-key-for-hs256-at-least-32-bytes"
     access-token-ttl: 15m
+  console:
+    client:
+      secret: "${authserver.console.client-secret}"
+      redirect-uri: "${authserver.console.redirect-uri}"
+    # 쓰이지 않는다. 테스트는 콘솔 백엔드의 HTTP 호출을 MockMvc 로 보낸다(SharedTestConfig).
+    authorization-server-uri: "https://workbench.test"
+    refresh-cookie:
+      ttl: "${authserver.refresh-token-ttl}"
+      # 운영과 같은 쿠키를 본다.
+      secure: true
 
 # 노출 목록은 application.yaml 과 같아야 한다. 다르면 테스트가 배포와 다른 경로를 본다.
 management:
