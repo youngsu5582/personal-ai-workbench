@@ -78,6 +78,19 @@ workbench:
     # 비워두면 누구나 로그인된다. 외부에 노출한다면 반드시 채운다.
     allowed-emails: "${AUTH_ALLOWED_EMAILS:}"
 
+  # 콘솔 백엔드. 무엇에 대한 값인지 묶음으로 나눈다.
+  console:
+    # 인가 서버에 등록된 콘솔 클라이언트. 인가 서버 쪽 등록(authserver.console)의 값을 가리킨다.
+    client:
+      secret: "${authserver.console.client-secret}"
+      redirect-uri: "${authserver.console.redirect-uri}"
+    # 토큰 · 폐기 엔드포인트는 자기 포트로 부른다. 인가 서버를 떼어 내면 이 값만 바뀐다.
+    authorization-server-uri: "http://localhost:${server.port:8080}"
+    # 리프레시 토큰을 담는 쿠키. 수명은 리프레시 토큰과 같다.
+    refresh-cookie:
+      ttl: "${authserver.refresh-token-ttl}"
+      secure: "${workbench.auth.cookie-secure}"
+
   storage:
     # 이름이 곧 FileStorageFactory 의 빈 이름이다. 오타·빈 값은 기동에서 잡힌다.
     provider: "${STORAGE_PROVIDER:local}"
