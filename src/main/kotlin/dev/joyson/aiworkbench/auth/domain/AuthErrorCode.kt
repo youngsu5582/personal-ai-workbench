@@ -22,7 +22,5 @@ enum class AuthErrorCode(val code: String, val message: String) {
     /* 내가 발급한 토큰의 검증 */
     INVALID_AUDIENCE("invalid_audience", "이 토큰은 다른 대상용이다"),
 
-    /* 로그인 직후의 토큰 교환 */
-    NO_HANDOFF_TOKEN("no_handoff_token", "교환할 토큰이 없다. 로그인이 필요하다"),
     ;
 }

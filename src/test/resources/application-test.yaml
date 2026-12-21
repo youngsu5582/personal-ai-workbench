@@ -59,7 +59,7 @@ spring:
 
 authserver:
   audience: "${workbench.auth.audience}"
-  access-token-ttl: "${workbench.auth.access-token-ttl}"
+  access-token-ttl: 15m
   refresh-token-ttl: 14d
   console:
     client-secret: "test-console-client-secret-at-least-32-chars"
@@ -80,8 +80,8 @@ workbench:
   auth:
     issuer: "https://workbench.test"
     audience: workbench-api
-    jwt-secret: "test-secret-key-for-hs256-at-least-32-bytes"
-    access-token-ttl: 15m
+    # 쓰이지 않는 주소다. 테스트는 공개키 요청을 MockMvc 로 보낸다(SharedTestConfig).
+    jwk-set-uri: "https://workbench.test/oauth2/jwks"
   console:
     client:
       secret: "${authserver.console.client-secret}"

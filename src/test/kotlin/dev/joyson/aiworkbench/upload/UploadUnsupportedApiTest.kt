@@ -2,7 +2,7 @@ package dev.joyson.aiworkbench.upload
 
 import dev.joyson.aiworkbench.storage.Sha256
 import dev.joyson.aiworkbench.IntegrationTest
-import dev.joyson.aiworkbench.auth.application.TokenService
+import dev.joyson.aiworkbench.TestAccessTokens
 import dev.joyson.aiworkbench.user.RegisterIdentityCommand
 import dev.joyson.aiworkbench.user.UserRegistry
 import org.springframework.beans.factory.annotation.Autowired
@@ -13,7 +13,7 @@ import kotlin.test.Test
 
 class UploadUnsupportedApiTest @Autowired constructor(
     private val mockMvc: MockMvc,
-    private val tokenService: TokenService,
+    private val accessTokens: TestAccessTokens,
     private val userRegistry: UserRegistry,
 ) : IntegrationTest() {
     @Test
@@ -26,7 +26,7 @@ class UploadUnsupportedApiTest @Autowired constructor(
                 email = "upload-local@example.com",
             ),
         )
-        val token = tokenService.issueAccessToken(user.uuid, user.displayName).accessToken
+        val token = accessTokens.issue(user.uuid)
 
         mockMvc.post("/api/uploads") {
             header("Authorization", "Bearer $token")

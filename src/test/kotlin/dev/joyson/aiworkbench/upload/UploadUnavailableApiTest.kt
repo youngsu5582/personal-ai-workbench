@@ -1,7 +1,7 @@
 package dev.joyson.aiworkbench.upload
 
 import dev.joyson.aiworkbench.IntegrationTest
-import dev.joyson.aiworkbench.auth.application.TokenService
+import dev.joyson.aiworkbench.TestAccessTokens
 import dev.joyson.aiworkbench.storage.FileStorage
 import dev.joyson.aiworkbench.storage.FileStorageException
 import dev.joyson.aiworkbench.storage.PresignedUploadIssuer
@@ -32,7 +32,7 @@ import kotlin.test.assertNotNull
 @Import(UploadUnavailableApiTest.SigningConfig::class)
 class UploadUnavailableApiTest @Autowired constructor(
     private val mvc: MockMvc,
-    private val tokens: TokenService,
+    private val accessTokens: TestAccessTokens,
     private val users: UserRegistry,
     private val workspaces: WorkspaceRegistry,
     private val mapper: JsonMapper,
@@ -47,7 +47,7 @@ class UploadUnavailableApiTest @Autowired constructor(
             issuer = "https://accounts.google.com", subject = "upload-unavailable",
             displayName = "owner", email = "unavailable@example.com",
         ))
-        val token = tokens.issueAccessToken(user.uuid, user.displayName).accessToken
+        val token = accessTokens.issue(user.uuid)
         val digest = Sha256.of(byteArrayOf(1))
         fun request() = mvc.post("/api/uploads") {
             header("Authorization", "Bearer $token")

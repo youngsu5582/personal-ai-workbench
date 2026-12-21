@@ -2,7 +2,7 @@ package dev.joyson.aiworkbench.generation
 
 import dev.joyson.aiworkbench.SharedTestConfig
 import dev.joyson.aiworkbench.IntegrationTest
-import dev.joyson.aiworkbench.auth.application.TokenService
+import dev.joyson.aiworkbench.TestAccessTokens
 import dev.joyson.aiworkbench.generation.domain.FileMetadata
 import dev.joyson.aiworkbench.generation.domain.GeneratedFile
 import dev.joyson.aiworkbench.generation.domain.DecisionAnswer
@@ -51,7 +51,7 @@ import kotlin.test.assertTrue
  */
 class GenerationJobQueryApiTest @Autowired constructor(
     private val mockMvc: MockMvc,
-    private val tokenService: TokenService,
+    private val accessTokens: TestAccessTokens,
     private val userRegistry: UserRegistry,
     private val jobRepository: GenerationJobTestRepository,
     private val taskRepository: GenerationJobTaskTestRepository,
@@ -70,7 +70,7 @@ class GenerationJobQueryApiTest @Autowired constructor(
                 email = "$subject@example.com",
             ),
         )
-        return tokenService.issueAccessToken(user.uuid, user.displayName).accessToken
+        return accessTokens.issue(user.uuid)
     }
 
     private fun submit(token: String, taskCount: Int, option: String = OPTION, model: String = FAKE_MODEL): String =

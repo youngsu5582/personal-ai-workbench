@@ -2,7 +2,7 @@ package dev.joyson.aiworkbench.generation
 
 import dev.joyson.aiworkbench.IntegrationTest
 import dev.joyson.aiworkbench.SharedTestConfig
-import dev.joyson.aiworkbench.auth.application.TokenService
+import dev.joyson.aiworkbench.TestAccessTokens
 import dev.joyson.aiworkbench.generation.domain.FileMetadata
 import dev.joyson.aiworkbench.generation.domain.FilePreview
 import dev.joyson.aiworkbench.generation.domain.FilePreviews
@@ -32,7 +32,7 @@ import kotlin.test.assertContentEquals
  */
 class GeneratedFileListApiTest @Autowired constructor(
     private val mockMvc: MockMvc,
-    private val tokenService: TokenService,
+    private val accessTokens: TestAccessTokens,
     private val userRegistry: UserRegistry,
     private val jobRepository: GenerationJobTestRepository,
     private val taskRepository: GenerationJobTaskTestRepository,
@@ -49,7 +49,7 @@ class GeneratedFileListApiTest @Autowired constructor(
                 email = "$subject@example.com",
             ),
         )
-        return tokenService.issueAccessToken(user.uuid, user.displayName).accessToken
+        return accessTokens.issue(user.uuid)
     }
 
     private fun submit(token: String, option: String, model: String, taskCount: Int = 1, workspace: String? = null): String =

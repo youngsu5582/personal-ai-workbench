@@ -64,7 +64,7 @@ class MyApiTest @Autowired constructor(...) : IntegrationTest()
 ```
 
 상속하지 않는 것은 이유가 있을 때뿐이다 — 빈 DB 가 필요한 `SchemaMigrationTest`,
-실제 포트가 필요한 `HandoffErrorStatusTest`, JSON 매핑만 보는 `ImageSizeTest`.
+실제 포트가 필요한 `UnauthenticatedStatusTest`, JSON 매핑만 보는 `ImageSizeTest`.
 Gradle은 passed/skipped/failed 이벤트와 전체 예외를 출력한다.
 
 ### 4. 설정 파일

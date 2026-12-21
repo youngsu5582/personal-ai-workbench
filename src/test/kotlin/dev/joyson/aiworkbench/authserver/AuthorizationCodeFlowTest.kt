@@ -8,6 +8,8 @@ import com.nimbusds.jwt.SignedJWT
 import dev.joyson.aiworkbench.IntegrationTest
 import dev.joyson.aiworkbench.authserver.config.AuthorizationServerConfig
 import dev.joyson.aiworkbench.googleLogin
+import dev.joyson.aiworkbench.user.RegisterIdentityCommand
+import dev.joyson.aiworkbench.user.UserRegistry
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
@@ -34,6 +36,7 @@ import kotlin.test.assertTrue
 class AuthorizationCodeFlowTest @Autowired constructor(
     private val mockMvc: MockMvc,
     private val properties: AuthserverProperties,
+    private val userRegistry: UserRegistry,
 ) : IntegrationTest() {
 
     private val json = JsonMapper.builder().build()
@@ -173,8 +176,15 @@ class AuthorizationCodeFlowTest @Autowired constructor(
     }
 
     @Test
-    fun `인가 서버가 발급한 토큰은 아직 API 에서 통하지 않는다`() {
-        mockMvc.get("/api/me") { header("Authorization", "Bearer ${accessToken()}") }
-            .andExpect { status { isUnauthorized() } }
+    fun `인가 서버가 발급한 토큰으로 API 를 부를 수 있다`() {
+        val user = userRegistry.resolveOrRegister(
+            RegisterIdentityCommand.of(issuer = "https://accounts.google.com", subject = "flow-api", displayName = "Joyson", email = null),
+        )
+        val token = ConsoleClient(mockMvc, properties, user.uuid).login()["access_token"].asString()
+
+        mockMvc.get("/api/me") { header("Authorization", "Bearer $token") }.andExpect {
+            status { isOk() }
+            jsonPath("$.uuid") { value(user.uuid.toString()) }
+        }
     }
 }

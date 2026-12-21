@@ -2,7 +2,7 @@ package dev.joyson.aiworkbench.workspace
 
 import com.jayway.jsonpath.JsonPath
 import dev.joyson.aiworkbench.IntegrationTest
-import dev.joyson.aiworkbench.auth.application.TokenService
+import dev.joyson.aiworkbench.TestAccessTokens
 import dev.joyson.aiworkbench.user.RegisterIdentityCommand
 import dev.joyson.aiworkbench.user.UserRegistry
 import org.springframework.beans.factory.annotation.Autowired
@@ -18,13 +18,13 @@ import kotlin.test.assertEquals
 class WorkspaceApiTest @Autowired constructor(
     private val mockMvc: MockMvc,
     private val userRegistry: UserRegistry,
-    private val tokenService: TokenService,
+    private val accessTokens: TestAccessTokens,
 ) : IntegrationTest() {
     private fun token(): String {
         val user = userRegistry.resolveOrRegister(
             RegisterIdentityCommand.of("https://accounts.google.com", UUID.randomUUID().toString(), "사용자", null),
         )
-        return tokenService.issueAccessToken(user.uuid, user.displayName).accessToken
+        return accessTokens.issue(user.uuid)
     }
 
     @Test
@@ -63,7 +63,7 @@ class WorkspaceApiTest @Autowired constructor(
         val first = userRegistry.resolveOrRegister(command)
         val second = userRegistry.resolveOrRegister(command)
         assertEquals(first.uuid, second.uuid)
-        val token = tokenService.issueAccessToken(first.uuid, first.displayName).accessToken
+        val token = accessTokens.issue(first.uuid)
         mockMvc.get("/api/services") { header("Authorization", "Bearer $token") }
             .andExpect { jsonPath("$.length()") { value(1) } }
     }

@@ -4,7 +4,6 @@ import dev.joyson.aiworkbench.auth.AuthProperties
 import dev.joyson.aiworkbench.auth.domain.AuthErrorCode
 import dev.joyson.aiworkbench.user.RegisterIdentityCommand
 import dev.joyson.aiworkbench.user.UserRegistry
-import jakarta.annotation.PostConstruct
 import org.slf4j.LoggerFactory
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService
@@ -31,11 +30,6 @@ class OidcUserService(
 
     private val log = LoggerFactory.getLogger(javaClass)
     private val delegate = OidcUserService()
-
-    @PostConstruct
-    fun init() {
-        log.info("Initializing OidcUserService. token-ttl: {}", properties.accessTokenTtl)
-    }
 
     override fun loadUser(userRequest: OidcUserRequest): OidcUser {
         val oidcUser = delegate.loadUser(userRequest)

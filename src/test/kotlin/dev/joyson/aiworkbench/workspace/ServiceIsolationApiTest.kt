@@ -3,7 +3,7 @@ package dev.joyson.aiworkbench.workspace
 import com.jayway.jsonpath.JsonPath
 import dev.joyson.aiworkbench.IntegrationTest
 import dev.joyson.aiworkbench.SharedTestConfig
-import dev.joyson.aiworkbench.auth.application.TokenService
+import dev.joyson.aiworkbench.TestAccessTokens
 import dev.joyson.aiworkbench.generation.GenerationJobTaskTestRepository
 import dev.joyson.aiworkbench.generation.GenerationJobTestRepository
 import dev.joyson.aiworkbench.generation.GeneratedFileTestRepository
@@ -37,7 +37,7 @@ import kotlin.test.assertNotNull
 class ServiceIsolationApiTest @Autowired constructor(
     private val mvc: MockMvc,
     private val users: UserRegistry,
-    private val tokens: TokenService,
+    private val accessTokens: TestAccessTokens,
     private val registry: WorkspaceRegistry,
     private val workspaces: WorkspaceService,
     private val jobs: GenerationJobTestRepository,
@@ -50,7 +50,7 @@ class ServiceIsolationApiTest @Autowired constructor(
     @Test
     fun `같은 사용자의 서비스도 작업과 파일과 사용량이 격리된다`() {
         val user = users.resolveOrRegister(RegisterIdentityCommand.of("https://accounts.google.com", UUID.randomUUID().toString(), "사용자", null))
-        val token = tokens.issueAccessToken(user.uuid, user.displayName).accessToken
+        val token = accessTokens.issue(user.uuid)
         val a = assertNotNull(registry.findDefaultUuid(user.uuid))
         val b = workspaces.create(user.uuid, "서비스 B").uuid
         val stranger = users.resolveOrRegister(RegisterIdentityCommand.of("https://accounts.google.com", UUID.randomUUID().toString(), "다른 사용자", null))
