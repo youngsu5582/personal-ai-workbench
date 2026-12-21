@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.ActiveProfiles
@@ -36,6 +37,8 @@ import kotlin.test.assertTrue
         "workbench.generation.worker.initial-delay-millis=100",
     ],
 )
+// 접근 토큰의 공개키는 다른 테스트처럼 MockMvc 로 인가 서버에 묻는다(SharedTestConfig). 브라우저의 요청은 실제 서버로 간다.
+@AutoConfigureMockMvc
 @Import(SharedTestConfig::class, TemplateBrowserE2eProvider::class)
 class TemplateBrowserE2eTest @Autowired constructor(
     private val users: UserRegistry,

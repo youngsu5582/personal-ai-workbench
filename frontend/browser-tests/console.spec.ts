@@ -32,7 +32,8 @@ const spoken = {
 };
 
 async function prepare(page: Page) {
-  await page.route("**/auth/handoff", route => route.fulfill({ json: { accessToken: "test-token" } }));
+  // 리프레시 쿠키로 로그인이 이어진 상태에서 시작한다. 로그인 흐름 자체는 session.spec.ts 가 본다.
+  await page.route("**/auth/session/refresh", route => route.fulfill({ json: { accessToken: "test-token", tokenType: "Bearer", expiresIn: 900 } }));
   await page.route("**/api/services", route => route.fulfill({ json: services }));
   await page.route("**/api/usage**", route => {
     const { pathname, searchParams } = new URL(route.request().url());
@@ -52,7 +53,7 @@ async function prepare(page: Page) {
   await page.route("**/api/jobs/job-a", route => route.fulfill({ json: job }));
   await page.route("**/api/models?**", route => route.fulfill({ json: { models: [{ id: "example-model", provider: "example" }] } }));
   await page.route("**/api/templates", route => route.fulfill({ json: [] }));
-  await page.goto("/?login=success");
+  await page.goto("/");
 }
 
 const usageWarning = "아직 비용이 확인되지 않은 호출이 있어요. 표시된 금액은 확인된 비용의 합계예요.";
@@ -221,12 +222,12 @@ test("최근 작업 상세를 보고 서비스를 전환하면 이전 결과가 
   await expect(page.getByText("첫 서비스의 결과")).toHaveCount(0);
 });
 
-test("다시 로그인하면 이 브라우저에서 마지막으로 고른 서비스를 연다", async ({ page }) => {
+test("다시 열면 이 브라우저에서 마지막으로 고른 서비스를 연다", async ({ page }) => {
   await prepare(page);
   const picker = page.getByRole("combobox", { name: "서비스 선택" });
   await expect(picker).toContainText("첫 서비스");
   await pickService(page, /^둘째 서비스/);
-  await page.goto("/?login=success");
+  await page.goto("/");
   await expect(picker).toContainText("둘째 서비스");
 });
 
