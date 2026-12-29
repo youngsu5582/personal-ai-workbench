@@ -22,7 +22,7 @@ test("템플릿을 만들고 수정한 뒤 변수와 함께 실행한다", async
   let stored: Record<string, unknown> | null = null;
   let saved: unknown;
   let submitted: unknown;
-  await page.route("**/auth/handoff", r => r.fulfill({ json: { accessToken: "test-token" } }));
+  await page.route("**/auth/session/refresh", r => r.fulfill({ json: { accessToken: "test-token", tokenType: "Bearer", expiresIn: 900 } }));
   await page.route("**/api/services", r => r.fulfill({ json: [
     { uuid: "a", name: "서비스 A", isDefault: true }, { uuid: "b", name: "서비스 B", isDefault: false },
   ] }));
@@ -43,7 +43,7 @@ test("템플릿을 만들고 수정한 뒤 변수와 함께 실행한다", async
       variables: names(input.option.instructions, input.option.prompt), inputFileCount: input.inputFileCount };
     return r.fulfill({ status: method === "POST" ? 201 : 200, json: stored });
   });
-  await page.goto("/?login=success");
+  await page.goto("/");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
   await expect(page.getByText("아직 템플릿이 없어요")).toBeVisible();
   await page.getByRole("button", { name: "템플릿 만들기" }).click();
@@ -76,7 +76,7 @@ test("템플릿을 만들고 수정한 뒤 변수와 함께 실행한다", async
 
 test("템플릿의 목록에 보일 이름은 옵션의 변수만 쓰게 하고 미리 보인 뒤 함께 저장한다", async ({ page }) => {
   let saved: Record<string, unknown> | null = null;
-  await page.route("**/auth/handoff", r => r.fulfill({ json: { accessToken: "test-token" } }));
+  await page.route("**/auth/session/refresh", r => r.fulfill({ json: { accessToken: "test-token", tokenType: "Bearer", expiresIn: 900 } }));
   await page.route("**/api/services", r => r.fulfill({ json: [{ uuid: "a", name: "서비스 A", isDefault: true }] }));
   await page.route("**/api/usage**", r => r.fulfill({ json: { calls: 0, succeededCalls: 0, failedCalls: 0, costUsd: null, costComplete: true, byModel: [] } }));
   await page.route("**/api/models?**", r => r.fulfill({ json: { models: [{ id: "model-a", provider: "Example" }] } }));
@@ -86,7 +86,7 @@ test("템플릿의 목록에 보일 이름은 옵션의 변수만 쓰게 하고 
     saved = r.request().postDataJSON();
     return r.fulfill({ status: 201, json: { ...textTemplate("t1", "블로그 · 메타데이터", "{{title}} 의 메타데이터"), jobName: saved!.jobName } });
   });
-  await page.goto("/?login=success");
+  await page.goto("/");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
   await page.getByRole("button", { name: "템플릿 만들기" }).click();
   await page.getByLabel("템플릿 이름").fill("블로그 · 메타데이터");
@@ -108,7 +108,7 @@ test("실행 접수 중 서비스를 바꾸면 이전 서비스의 작업으로 
   let notify!: () => void;
   const arrived = new Promise<void>(resolve => { notify = resolve; });
   const pending = new Promise<void>(resolve => { release = resolve; });
-  await page.route("**/auth/handoff", r => r.fulfill({ json: { accessToken: "test-token" } }));
+  await page.route("**/auth/session/refresh", r => r.fulfill({ json: { accessToken: "test-token", tokenType: "Bearer", expiresIn: 900 } }));
   await page.route("**/api/services", r => r.fulfill({ json: [
     { uuid: "a", name: "서비스 A", isDefault: true }, { uuid: "b", name: "서비스 B", isDefault: false },
   ] }));
@@ -124,7 +124,7 @@ test("실행 접수 중 서비스를 바꾸면 이전 서비스의 작업으로 
       ? [textTemplate("t1", "기존 템플릿", "지시문")]
       : [] });
   });
-  await page.goto("/?login=success");
+  await page.goto("/");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
   await page.getByRole("button", { name: /기존 템플릿/ }).click();
   await choose(page, /^모델$/, "model-a");
@@ -141,12 +141,12 @@ test("실행 접수 중 서비스를 바꾸면 이전 서비스의 작업으로 
 
 test("모바일 다크 모드에서 템플릿 입력 화면을 볼 수 있다", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.route("**/auth/handoff", r => r.fulfill({ json: { accessToken: "test-token" } }));
+  await page.route("**/auth/session/refresh", r => r.fulfill({ json: { accessToken: "test-token", tokenType: "Bearer", expiresIn: 900 } }));
   await page.route("**/api/services", r => r.fulfill({ json: [{ uuid: "a", name: "서비스 A", isDefault: true }] }));
   await page.route("**/api/usage**", r => r.fulfill({ json: { calls: 0, succeededCalls: 0, failedCalls: 0, costUsd: null, costComplete: true, byModel: [] } }));
   await page.route("**/api/jobs?**", r => r.fulfill({ json: { items: [], hasNext: false } }));
   await page.route("**/api/templates", r => r.fulfill({ json: [] }));
-  await page.goto("/?login=success");
+  await page.goto("/");
   await page.getByRole("button", { name: "다크 모드로 변경" }).click();
   await page.getByRole("button", { name: "메뉴 열기" }).click();
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
@@ -157,7 +157,7 @@ test("모바일 다크 모드에서 템플릿 입력 화면을 볼 수 있다", 
 
 test("모델 목록 조회가 실패하면 실행을 막고 다시 조회한다", async ({ page }) => {
   let modelRequests = 0;
-  await page.route("**/auth/handoff", r => r.fulfill({ json: { accessToken: "test-token" } }));
+  await page.route("**/auth/session/refresh", r => r.fulfill({ json: { accessToken: "test-token", tokenType: "Bearer", expiresIn: 900 } }));
   await page.route("**/api/services", r => r.fulfill({ json: [{ uuid: "a", name: "서비스 A", isDefault: true }] }));
   await page.route("**/api/usage**", r => r.fulfill({ json: { calls: 0, succeededCalls: 0, failedCalls: 0, costUsd: null, costComplete: true, byModel: [] } }));
   await page.route("**/api/jobs?**", r => r.fulfill({ json: { items: [], hasNext: false } }));
@@ -166,7 +166,7 @@ test("모델 목록 조회가 실패하면 실행을 막고 다시 조회한다"
     modelRequests += 1;
     return modelRequests === 1 ? r.fulfill({ status: 503 }) : r.fulfill({ json: { models: [{ id: "model-a", provider: "Example" }] } });
   });
-  await page.goto("/?login=success");
+  await page.goto("/");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
   await page.getByRole("button", { name: /템플릿 A/ }).click();
   await expect(page.getByRole("button", { name: "작업 실행" })).toBeDisabled();
@@ -177,7 +177,7 @@ test("모델 목록 조회가 실패하면 실행을 막고 다시 조회한다"
 
 /** 이미지 템플릿 화면에 필요한 공통 응답. 업로드는 이미 있는 파일이라 다시 올릴 필요가 없다고 답한다. */
 async function imageRoutes(page: import("@playwright/test").Page) {
-  await page.route("**/auth/handoff", r => r.fulfill({ json: { accessToken: "test-token" } }));
+  await page.route("**/auth/session/refresh", r => r.fulfill({ json: { accessToken: "test-token", tokenType: "Bearer", expiresIn: 900 } }));
   await page.route("**/api/services", r => r.fulfill({ json: [{ uuid: "a", name: "서비스 A", isDefault: true }] }));
   await page.route("**/api/usage**", r => r.fulfill({ json: { calls: 0, succeededCalls: 0, failedCalls: 0, costUsd: null, costComplete: true, byModel: [] } }));
   await page.route("**/api/jobs?**", r => r.fulfill({ json: { items: [], hasNext: false } }));
@@ -200,7 +200,7 @@ test("이미지 템플릿을 종류와 변수 칩으로 만든다", async ({ pag
     return r.fulfill({ status: 201, json: { uuid: "t9", serviceUuid: "a", createdAt: "2026-11-01T00:00:00Z", name: input.name, type: input.option.type,
       option: input.option, variables: names(input.option.prompt), inputFileCount: input.inputFileCount } });
   });
-  await page.goto("/?login=success");
+  await page.goto("/");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
   await page.getByRole("button", { name: "템플릿 만들기" }).click();
   await page.getByRole("radio", { name: /^이미지/ }).click();
@@ -232,7 +232,7 @@ test("이미지 템플릿은 미리보기에 입력값을 채우고 입력 이�
     if (r.request().method() === "POST") { submitted = r.request().postDataJSON(); return r.fulfill({ status: 202, json: { uuid: "job-2" } }); }
     return r.fulfill({ json: [image("t2", "썸네일 스타일 수정", "입력한 이미지의 스타일을 바꿔 줘. {{style}}", 1)] });
   });
-  await page.goto("/?login=success");
+  await page.goto("/");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
   await page.getByRole("button", { name: /썸네일 스타일 수정/ }).click();
   await expect(page.locator("[data-variable-state=empty]")).toHaveText("{{style}}");
@@ -252,7 +252,7 @@ test("기본 모델을 저장하면 실행 화면에서 미리 선택되고 바�
   let stored: Record<string, unknown> | null = null;
   let saved: Record<string, unknown> | undefined;
   let submitted: Record<string, unknown> | undefined;
-  await page.route("**/auth/handoff", r => r.fulfill({ json: { accessToken: "test-token" } }));
+  await page.route("**/auth/session/refresh", r => r.fulfill({ json: { accessToken: "test-token", tokenType: "Bearer", expiresIn: 900 } }));
   await page.route("**/api/services", r => r.fulfill({ json: [{ uuid: "a", name: "서비스 A", isDefault: true }] }));
   await page.route("**/api/usage**", r => r.fulfill({ json: { calls: 0, succeededCalls: 0, failedCalls: 0, costUsd: null, costComplete: true, byModel: [] } }));
   await page.route("**/api/jobs?**", r => r.fulfill({ json: { items: [], hasNext: false } }));
@@ -267,7 +267,7 @@ test("기본 모델을 저장하면 실행 화면에서 미리 선택되고 바�
       variables: names(input.option.instructions, input.option.prompt), inputFileCount: input.inputFileCount, model: input.model ?? null };
     return r.fulfill({ status: 201, json: stored });
   });
-  await page.goto("/?login=success");
+  await page.goto("/");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
   await page.getByRole("button", { name: "템플릿 만들기" }).click();
   await page.getByLabel("템플릿 이름").fill("요약");
@@ -284,7 +284,7 @@ test("기본 모델을 저장하면 실행 화면에서 미리 선택되고 바�
 
 /** 템플릿 하나만 있는 서비스. 저장 · 실행 요청을 잡아 둔다. */
 async function single(page: import("@playwright/test").Page, template: Record<string, unknown>, sink: { saved?: Record<string, unknown>; submitted?: Record<string, unknown> }) {
-  await page.route("**/auth/handoff", r => r.fulfill({ json: { accessToken: "test-token" } }));
+  await page.route("**/auth/session/refresh", r => r.fulfill({ json: { accessToken: "test-token", tokenType: "Bearer", expiresIn: 900 } }));
   await page.route("**/api/services", r => r.fulfill({ json: [{ uuid: "a", name: "서비스 A", isDefault: true }] }));
   await page.route("**/api/usage**", r => r.fulfill({ json: { calls: 0, succeededCalls: 0, failedCalls: 0, costUsd: null, costComplete: true, byModel: [] } }));
   await page.route("**/api/jobs?**", r => r.fulfill({ json: { items: [], hasNext: false } }));
@@ -295,7 +295,7 @@ async function single(page: import("@playwright/test").Page, template: Record<st
     if (r.request().method() === "PUT") { sink.saved = r.request().postDataJSON(); return r.fulfill({ json: { ...template, name: sink.saved!.name, option: sink.saved!.option } }); }
     return r.fulfill({ json: [template] });
   });
-  await page.goto("/?login=success");
+  await page.goto("/");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
 }
 
@@ -345,7 +345,7 @@ test("TTS 템플릿을 글 · 목소리 · 말투로 만든다", async ({ page }
     saved = input;
     return r.fulfill({ status: 201, json: { ...tts("t3", input.name, input.option.text, input.option.style), option: input.option } });
   });
-  await page.goto("/?login=success");
+  await page.goto("/");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
   await page.getByRole("button", { name: "템플릿 만들기" }).click();
   await page.getByRole("radio", { name: /^음성/ }).click();
@@ -384,7 +384,7 @@ test("TTS 템플릿은 변수를 채워 음성 모델로 실행한다", async ({
     if (r.request().method() === "POST") { submitted = r.request().postDataJSON(); return r.fulfill({ status: 202, json: { uuid: "job-2" } }); }
     return r.fulfill({ json: [tts("t4", "면접관 질문 읽기", "{{question}}", "차분하게")] });
   });
-  await page.goto("/?login=success");
+  await page.goto("/");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
   const card = page.getByRole("button", { name: /면접관 질문 읽기/ });
   await expect(card.getByText("음성")).toBeVisible();
@@ -408,7 +408,7 @@ test("STT 템플릿은 글 템플릿이 실행 때 오디오를 1개 받게 만�
     saved = input;
     return r.fulfill({ status: 201, json: { ...textTemplate("t5", input.name, input.option.prompt), inputFileCount: input.inputFileCount } });
   });
-  await page.goto("/?login=success");
+  await page.goto("/");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
   await page.getByRole("button", { name: "템플릿 만들기" }).click();
   await page.getByLabel("템플릿 이름").fill("받아쓰기");
@@ -433,7 +433,7 @@ test("STT 템플릿은 실행할 때 오디오를 서버가 받는 형식으로 
     if (r.request().method() === "POST") { submitted = r.request().postDataJSON(); return r.fulfill({ status: 202, json: { uuid: "job-2" } }); }
     return r.fulfill({ json: [{ ...textTemplate("t6", "받아쓰기", "이 오디오를 들리는 그대로 받아 써"), inputFileCount: 1 }] });
   });
-  await page.goto("/?login=success");
+  await page.goto("/");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
   const card = page.getByRole("button", { name: /받아쓰기/ });
   await expect(card.getByText("입력 파일 1개")).toBeVisible();

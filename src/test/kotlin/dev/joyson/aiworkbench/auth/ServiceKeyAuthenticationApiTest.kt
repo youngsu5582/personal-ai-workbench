@@ -3,7 +3,7 @@ package dev.joyson.aiworkbench.auth
 import com.jayway.jsonpath.JsonPath
 import dev.joyson.aiworkbench.IntegrationTest
 import dev.joyson.aiworkbench.SharedTestConfig
-import dev.joyson.aiworkbench.auth.application.TokenService
+import dev.joyson.aiworkbench.TestAccessTokens
 import dev.joyson.aiworkbench.user.RegisterIdentityCommand
 import dev.joyson.aiworkbench.user.UserRegistry
 import jakarta.persistence.EntityManager
@@ -21,7 +21,7 @@ import kotlin.test.Test
 class ServiceKeyAuthenticationApiTest @Autowired constructor(
     private val mockMvc: MockMvc,
     private val users: UserRegistry,
-    private val tokens: TokenService,
+    private val accessTokens: TestAccessTokens,
     private val jdbc: JdbcTemplate,
     private val em: EntityManager,
 ) : IntegrationTest() {
@@ -29,7 +29,7 @@ class ServiceKeyAuthenticationApiTest @Autowired constructor(
 
     private fun owner(): Owner {
         val user = users.resolveOrRegister(RegisterIdentityCommand.of("https://accounts.google.com", UUID.randomUUID().toString(), "사용자", null))
-        return Owner(user.uuid, tokens.issueAccessToken(user.uuid, user.displayName).accessToken)
+        return Owner(user.uuid, accessTokens.issue(user.uuid))
     }
 
     private fun defaultService(owner: Owner): String = JsonPath.read(

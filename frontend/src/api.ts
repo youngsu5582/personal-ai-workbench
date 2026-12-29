@@ -1,3 +1,4 @@
+import { currentAccessToken, refreshSession } from "./shared/session";
 export type Service = { uuid: string; name: string; isDefault: boolean };
 export type Key = {
   uuid: string;
@@ -136,12 +137,21 @@ export async function request<T>(
   options: RequestInit = {},
 ): Promise<T> {
   if (workspace === "") throw new Error("서비스를 고르기 전에는 이 요청을 보낼 수 없어요.");
-  const headers = new Headers(options.headers);
-  headers.set("Authorization", `Bearer ${token}`);
-  if (workspace) headers.set("X-Workspace-Id", workspace);
-  if (options.body) headers.set("Content-Type", "application/json");
-  const response = await fetch(path, { ...options, headers });
+  const send = (accessToken: string) => {
+    const headers = new Headers(options.headers);
+    headers.set("Authorization", `Bearer ${accessToken}`);
+    if (workspace) headers.set("X-Workspace-Id", workspace);
+    if (options.body) headers.set("Content-Type", "application/json");
+    return fetch(path, { ...options, headers });
+  };
+  let response = await send(currentAccessToken(token));
+  if (response.status === 401) {
+    // 접근 토큰이 만료됐을 수 있다. 한 번 갱신해 새 토큰으로 다시 보낸다.
+    const session = await refreshSession();
+    if (session) response = await send(session.accessToken);
+  }
   if (!response.ok) {
+    // 갱신해도 401 이면 로그인이 끝난 것이다. 앱이 로그인 화면으로 돌아간다.
     if (response.status === 401)
       window.dispatchEvent(new Event("workbench:unauthorized"));
     let message = `요청에 실패했어요 (${response.status})`;

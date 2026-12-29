@@ -2,7 +2,7 @@ package dev.joyson.aiworkbench.generation
 
 import dev.joyson.aiworkbench.IntegrationTest
 import dev.joyson.aiworkbench.SharedTestConfig
-import dev.joyson.aiworkbench.auth.application.TokenService
+import dev.joyson.aiworkbench.TestAccessTokens
 import dev.joyson.aiworkbench.generation.application.GenerationJobService
 import dev.joyson.aiworkbench.generation.application.GenerationTemplateService
 import dev.joyson.aiworkbench.generation.domain.option.AudioGenerateOption
@@ -32,7 +32,7 @@ import kotlin.test.assertNotNull
 class GenerationTemplateApiTest @Autowired constructor(
     private val mvc: MockMvc,
     private val users: UserRegistry,
-    private val tokens: TokenService,
+    private val accessTokens: TestAccessTokens,
     private val templates: GenerationTemplateService,
     private val workspaces: WorkspaceService,
     private val jobs: GenerationJobService,
@@ -46,7 +46,7 @@ class GenerationTemplateApiTest @Autowired constructor(
 
     private fun token(subject: String): Pair<UUID, String> {
         val user = users.resolveOrRegister(RegisterIdentityCommand.of("https://accounts.google.com", subject, "소유자", "owner@example.com"))
-        return user.uuid to tokens.issueAccessToken(user.uuid, user.displayName).accessToken
+        return user.uuid to accessTokens.issue(user.uuid)
     }
 
     private fun create(token: String, body: String) = mvc.post("/api/templates") {

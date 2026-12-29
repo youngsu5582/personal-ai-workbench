@@ -54,9 +54,9 @@ spring:
 authserver:
   # 토큰에 서명하는 RSA 개인키(PEM)의 위치. 기본값이 없다 — 있으면 저장소에 공개된 키로 서명하게 된다.
   signing-key: "${AUTH_SIGNING_KEY}"
-  # 접근 토큰의 aud 와 수명. 지금의 자체 토큰과 같은 값을 가리킨다 — 어느 쪽이 발급해도 API 가 받는 토큰의 모양이 같다.
+  # 접근 토큰의 aud. API 가 검증하는 값(workbench.auth.audience)을 가리킨다.
   audience: "${workbench.auth.audience}"
-  access-token-ttl: "${workbench.auth.access-token-ttl}"
+  access-token-ttl: "${AUTH_ACCESS_TOKEN_TTL:15m}"
   # 리프레시 토큰은 쓸 때마다 새로 발급되어 수명이 다시 시작한다. 이 기간 동안 한 번도 쓰지 않으면 다시 로그인한다.
   refresh-token-ttl: "${AUTH_REFRESH_TOKEN_TTL:14d}"
   console:
@@ -65,16 +65,13 @@ authserver:
     # 인가 코드를 돌려보낼 콘솔 백엔드의 주소.
     redirect-uri: "${workbench.auth.issuer}/auth/session/callback"
 
-# 내가 발급하는 토큰 설정. Google 의 issuer 와 다른 것이다 — 이건 내 서비스다.
+# API 가 받는 사람의 접근 토큰과 Google 로그인. 발급자는 Google 의 issuer 와 다른 것이다 — 이건 내 서비스다.
 workbench:
   auth:
     issuer: "${AUTH_ISSUER}"
     audience: "${AUTH_AUDIENCE:workbench-api}"
-    # 기본값이 없다. 있으면 저장소에 공개된 키로 서명하게 된다.
-    jwt-secret: "${AUTH_JWT_SECRET}"
-    access-token-ttl: "${AUTH_ACCESS_TOKEN_TTL:15m}"
-    # 기본은 HTTPS 전용. 평문으로 내보내는 쪽이 예외여야 한다.
-    cookie-secure: "${AUTH_COOKIE_SECURE:true}"
+    # 서명을 검증할 공개키(JWKS). 자기 포트로 받는다. 인가 서버를 떼어 내면 이 값만 바뀐다.
+    jwk-set-uri: "http://localhost:${server.port:8080}/oauth2/jwks"
     # 비워두면 누구나 로그인된다. 외부에 노출한다면 반드시 채운다.
     allowed-emails: "${AUTH_ALLOWED_EMAILS:}"
 
@@ -89,7 +86,8 @@ workbench:
     # 리프레시 토큰을 담는 쿠키. 수명은 리프레시 토큰과 같다.
     refresh-cookie:
       ttl: "${authserver.refresh-token-ttl}"
-      secure: "${workbench.auth.cookie-secure}"
+      # 기본은 HTTPS 전용. 평문으로 내보내는 쪽이 예외여야 한다.
+      secure: "${AUTH_COOKIE_SECURE:true}"
 
   storage:
     # 이름이 곧 FileStorageFactory 의 빈 이름이다. 오타·빈 값은 기동에서 잡힌다.

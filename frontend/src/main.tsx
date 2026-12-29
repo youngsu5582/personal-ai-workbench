@@ -27,6 +27,8 @@ import {
   X,
 } from "lucide-react";
 import { browserStorage } from "./shared/browser-storage";
+import { errorText } from "./shared/console-utils";
+import { forgetSession, logoutSession, refreshDelayMs, refreshSession, SESSION_EVENT, type Session } from "./shared/session";
 import { Avatar } from "./shared/ui/avatar";
 import { Button } from "./shared/ui/button";
 import { cn } from "./shared/ui/cn";
@@ -56,24 +58,62 @@ function App() {
     () => browserStorage.get("theme") === "dark",
   );
   const [menu, setMenu] = useState(false);
+  /**
+   * 로그인 표시 겸 첫 접근 토큰. 로그인 동안 바꾸지 않는다 — 요청은 늘 가장 최근 토큰으로 나간다(shared/session).
+   * 비어 있으면 로그인 화면이다.
+   */
   const [token, setToken] = useState("");
+  /** 화면을 처음 열 때 로그인 상태(리프레시 쿠키)를 확인하는 동안. 그 사이 로그인 화면이 깜빡이지 않게 한다. */
+  const [checking, setChecking] = useState(true);
+  const [sessionError, setSessionError] = useState("");
+  /** 마지막으로 받은 토큰의 수명. 바뀔 때마다 다음 갱신을 예약한다. */
+  const [lifetime, setLifetime] = useState<{ seconds: number } | null>(null);
   const [workspace, setWorkspace] = useState("");
   const [selectedJob, setSelectedJob] = useState<string | null>(null);
   const [jobsNavigationVersion, setJobsNavigationVersion] = useState(0);
   const [serviceVersion, setServiceVersion] = useState(0);
-  const onToken = useCallback((value: string) => setToken(value), []);
   const onSelect = useCallback((value: string) => {
     setWorkspace(value);
     setSelectedJob(null);
   }, []);
+  // 갱신으로 새 토큰을 받으면(처음 열 때 · 예약한 갱신 · API 가 401 을 받아 다시 받은 때) 로그인 화면을 거두고 다음 갱신을 예약한다.
   useEffect(() => {
-    const logout = () => {
+    const onSession = (event: Event) => {
+      const session = (event as CustomEvent<Session>).detail;
+      setToken(current => current || session.accessToken);
+      setLifetime({ seconds: session.expiresIn });
+    };
+    window.addEventListener(SESSION_EVENT, onSession);
+    // 새로고침해도 리프레시 쿠키가 있으면 여기서 로그인이 이어진다. 처음 로그인하고 돌아온 때도 같은 길이다.
+    refreshSession()
+      .catch(e => setSessionError(errorText(e)))
+      .finally(() => setChecking(false));
+    return () => window.removeEventListener(SESSION_EVENT, onSession);
+  }, []);
+  // 접근 토큰이 만료되기 전에 갱신한다. 실패하면 로그인이 끝난 것이다.
+  useEffect(() => {
+    if (!lifetime) return;
+    const timer = setTimeout(() => {
+      refreshSession()
+        .then(session => { if (!session) window.dispatchEvent(new Event("workbench:unauthorized")); })
+        .catch(() => { /* 서버가 잠시 답하지 않는 것이다. 다음 API 요청이 다시 갱신한다. */ });
+    }, refreshDelayMs(lifetime.seconds));
+    return () => clearTimeout(timer);
+  }, [lifetime]);
+  useEffect(() => {
+    const signOut = () => {
+      forgetSession();
       setToken("");
       setWorkspace("");
+      setLifetime(null);
     };
-    window.addEventListener("workbench:unauthorized", logout);
-    return () => window.removeEventListener("workbench:unauthorized", logout);
+    window.addEventListener("workbench:unauthorized", signOut);
+    return () => window.removeEventListener("workbench:unauthorized", signOut);
   }, []);
+  const logout = async () => {
+    await logoutSession().catch(() => { /* 서버가 답하지 않아도 이 화면의 로그인은 끝낸다. 쿠키는 다음 로그인이 덮는다. */ });
+    window.dispatchEvent(new Event("workbench:unauthorized"));
+  };
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     browserStorage.set("theme", dark ? "dark" : "light");
@@ -85,7 +125,8 @@ function App() {
     setMenu(false);
     window.scrollTo(0, 0);
   };
-  if (!token) return <Login onToken={onToken} />;
+  if (checking) return <div role="status" className="grid min-h-screen place-items-center bg-background text-[13px] text-muted-foreground">로그인 상태를 확인하는 중이에요.</div>;
+  if (!token) return <Login error={sessionError} />;
   const title = sections.find((x) => x.id === page)?.title;
   const loading = <p className="m-0 text-[13px] text-muted-foreground">서비스를 불러오는 중이에요.</p>;
   return (
@@ -173,9 +214,9 @@ function App() {
               <div className="flex flex-wrap items-center justify-between gap-4 p-5">
                 <div className="flex flex-col gap-1">
                   <h2 className="m-0 text-sm font-semibold tracking-normal">연결 상태</h2>
-                  <p className="m-0 flex items-center gap-1.5 text-[13px] text-muted-foreground"><Activity className="size-3.5" aria-hidden="true" />현재 로그인은 새로고침하면 만료돼요.</p>
+                  <p className="m-0 flex items-center gap-1.5 text-[13px] text-muted-foreground"><Activity className="size-3.5" aria-hidden="true" />이 브라우저에서 로그인이 유지돼요. 로그아웃하면 다시 로그인해야 해요.</p>
                 </div>
-                <Button onClick={() => { setToken(""); setWorkspace(""); }}>로그아웃</Button>
+                <Button onClick={() => { void logout(); }}>로그아웃</Button>
               </div>
             </Card>
           </>}

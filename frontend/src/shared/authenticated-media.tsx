@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { currentAccessToken } from "./session";
 import { Download, ImageOff, RefreshCw } from "lucide-react";
 import { ApiError } from "../api";
 import { CopyButton } from "./copy-button";
@@ -29,7 +30,7 @@ function useAuthenticatedSource({ token, workspace, url, previewUrl }: Omit<Sour
     let objectUrl = "";
     fetch(url, {
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${currentAccessToken(token)}`,
         "X-Workspace-Id": workspace,
       },
     })

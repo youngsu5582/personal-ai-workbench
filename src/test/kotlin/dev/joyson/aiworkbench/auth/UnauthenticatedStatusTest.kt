@@ -1,6 +1,5 @@
 package dev.joyson.aiworkbench.auth
 
-import dev.joyson.aiworkbench.auth.api.HandoffCookie
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
@@ -24,22 +23,24 @@ import kotlin.test.assertEquals
  */
 @ActiveProfiles("test")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class HandoffErrorStatusTest @Autowired constructor(
+class UnauthenticatedStatusTest @Autowired constructor(
     @param:LocalServerPort private val port: Int,
 ) {
     private val client = HttpClient.newBuilder()
         .followRedirects(HttpClient.Redirect.NEVER)
         .build()
 
-    private fun get(path: String): HttpResponse<String> =
+    private fun send(method: String, path: String): HttpResponse<String> =
         client.send(
-            HttpRequest.newBuilder(URI.create("http://localhost:$port$path")).GET().build(),
+            HttpRequest.newBuilder(URI.create("http://localhost:$port$path")).method(method, HttpRequest.BodyPublishers.noBody()).build(),
             HttpResponse.BodyHandlers.ofString(),
         )
 
+    private fun get(path: String): HttpResponse<String> = send("GET", path)
+
     @Test
-    fun `쿠키 없이 handoff 를 부르면 리다이렉트가 아니라 401 이다`() {
-        val response = get(HandoffCookie.PATH)
+    fun `쿠키 없이 콘솔 갱신을 부르면 리다이렉트가 아니라 401 이다`() {
+        val response = send("POST", "/auth/session/refresh")
 
         assertEquals(401, response.statusCode(), "Location=${response.headers().firstValue("Location").orElse("없음")}")
     }

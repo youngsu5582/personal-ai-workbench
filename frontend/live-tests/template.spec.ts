@@ -1,9 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-test("서비스별로 템플릿을 만들고 실행 결과를 확인한다", async ({ page, context, baseURL }) => {
+test("서비스별로 템플릿을 만들고 실행 결과를 확인한다", async ({ page, context }) => {
   const token = process.env.WB_E2E_TOKEN!;
-  await context.addCookies([{ name: "wb_handoff", value: token, url: baseURL! }]);
-  await page.goto("/?login=success");
+  // 로그인 흐름(Google)은 건너뛴다. 콘솔이 화면을 열 때 부르는 갱신에 테스트가 만든 접근 토큰을 돌려준다.
+  // API 요청은 실제 서버로 가서 그 토큰을 인가 서버의 공개키로 검증한다.
+  await page.route("**/auth/session/refresh", route => route.fulfill({ json: { accessToken: token, tokenType: "Bearer", expiresIn: 900 } }));
+  await page.goto("/");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("button", { name: "템플릿" }).click();
   await page.getByRole("button", { name: "템플릿 만들기" }).click();
   await page.getByLabel("템플릿 이름").fill("테스트 편집자");

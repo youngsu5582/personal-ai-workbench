@@ -51,6 +51,13 @@ const decodeJwt = (token) => {
   // 콜백
   check("콜백이 콘솔(/)로 돌려보냈다", new URL(page.url()).search === "", `URL=${page.url()}`);
   check("주소에 토큰이 실리지 않았다", !/token|code=/.test(page.url()));
+  // 콘솔은 화면을 열 때 갱신을 불러 접근 토큰을 받는다. 로그인 화면 없이 서비스 선택이 보이면 그 길이 통한 것이다.
+  const servicePicker = page.getByRole("combobox", { name: "서비스 선택" });
+  const opened = await servicePicker.waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  check("콘솔이 로그인 화면 없이 열렸다", opened);
+  await page.reload();
+  const kept = await servicePicker.waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  check("새로고침해도 로그인이 유지된다", kept);
 
   // 쿠키 속성
   const first = await refreshCookie();
@@ -84,7 +91,7 @@ const decodeJwt = (token) => {
       async (token) => (await fetch("/api/me", { headers: { Authorization: `Bearer ${token}` } })).status,
       r1.body.accessToken,
     );
-    console.log(`   이 토큰으로 /api/me → HTTP ${api}`);
+    check("이 토큰으로 API 를 부를 수 있다 (/api/me)", api === 200, `HTTP ${api}`);
   }
   const r2 = await refresh();
   const afterSecond = await refreshCookie();

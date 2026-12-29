@@ -2,7 +2,7 @@ package dev.joyson.aiworkbench.generation
 
 import dev.joyson.aiworkbench.SharedTestConfig
 import dev.joyson.aiworkbench.IntegrationTest
-import dev.joyson.aiworkbench.auth.application.TokenService
+import dev.joyson.aiworkbench.TestAccessTokens
 import dev.joyson.aiworkbench.generation.domain.GenerationJob
 import dev.joyson.aiworkbench.generation.domain.option.Effort
 import dev.joyson.aiworkbench.provider.ExternalApiGenerateRequest
@@ -36,7 +36,7 @@ import kotlin.test.assertEquals
  */
 class GenerationJobApiTest @Autowired constructor(
     private val mockMvc: MockMvc,
-    private val tokenService: TokenService,
+    private val accessTokens: TestAccessTokens,
     private val userRegistry: UserRegistry,
 ) : IntegrationTest() {
     private val token: String by lazy {
@@ -48,7 +48,7 @@ class GenerationJobApiTest @Autowired constructor(
                 email = "joyson@example.com",
             ),
         )
-        tokenService.issueAccessToken(user.uuid, user.displayName).accessToken
+        accessTokens.issue(user.uuid)
     }
 
     private fun body(

@@ -1,6 +1,5 @@
 package dev.joyson.aiworkbench.auth.config
 
-import dev.joyson.aiworkbench.auth.api.HandoffCookie
 import dev.joyson.aiworkbench.auth.api.OAuth2LoginSuccessHandler
 import dev.joyson.aiworkbench.auth.application.OidcUserService
 import dev.joyson.aiworkbench.auth.application.ServiceApiKeyService
@@ -17,14 +16,14 @@ import org.springframework.security.oauth2.server.resource.web.DefaultBearerToke
 import org.springframework.security.web.SecurityFilterChain
 
 /**
- * 두 개의 필터 체인이 공존한다. 인가 서버의 엔드포인트는 `authserver` 모듈의 체인이 이보다 먼저 받는다.
+ * 두 개의 필터 체인이 공존한다. 인가 서버의 엔드포인트는 `authserver` 모듈의 체인이, 콘솔 세션 엔드포인트는 `console` 모듈의 체인이 이보다 먼저 받는다.
  *
  *   `/api` 이하 → Bearer, 무상태. 브라우저·CLI·MCP·내 다른 서비스가 모두 같은 경로를 쓴다.
- *                 값이 서비스 키 머리말로 시작하면 서비스 키로, 아니면 내 JWT 로 확인한다.
+ *                 값이 서비스 키 머리말로 시작하면 서비스 키로, 아니면 인가 서버가 발급한 접근 토큰으로 확인한다([JwtConfig]).
  *   그 외        → OAuth2 로그인. Google 로 갔다 오는 리다이렉트 구간에서만 세션을 쓴다.
  *
  * "완전 stateless" 가 아닌 이유는 state/PKCE 를 리다이렉트 왕복 동안 어딘가 보관해야 하기 때문이다.
- * 세션은 로그인 구간에서만 살고, 토큰이 발급되는 순간 폐기된다.
+ * 세션은 로그인 구간에서만 살고, 콘솔 백엔드가 인가 코드를 토큰으로 바꾸는 순간(콜백) 폐기된다.
  */
 @Configuration
 @EnableWebSecurity
@@ -58,8 +57,6 @@ class SecurityConfig {
         successHandler: OAuth2LoginSuccessHandler,
     ): SecurityFilterChain {
         http
-            // 로그인 직후의 토큰 교환은 쿠키로만 인증되는 한 번짜리 GET 이라 CSRF 대상에서 뺀다.
-            .csrf { it.ignoringRequestMatchers(HandoffCookie.PATH) }
             .authorizeHttpRequests {
                 it.requestMatchers(
                     "/",
@@ -73,7 +70,6 @@ class SecurityConfig {
                     // probe 와 Prometheus 는 토큰 없이 부른다. `/**` 는 `/actuator/health` 자체도 포함한다.
                     "/actuator/health/**",
                     "/actuator/prometheus",
-                    HandoffCookie.PATH,
                     "/login/**",
                     "/oauth2/**",
                 ).permitAll()

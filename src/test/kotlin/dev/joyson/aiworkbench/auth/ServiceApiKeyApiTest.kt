@@ -2,7 +2,7 @@ package dev.joyson.aiworkbench.auth
 
 import com.jayway.jsonpath.JsonPath
 import dev.joyson.aiworkbench.IntegrationTest
-import dev.joyson.aiworkbench.auth.application.TokenService
+import dev.joyson.aiworkbench.TestAccessTokens
 import dev.joyson.aiworkbench.user.RegisterIdentityCommand
 import dev.joyson.aiworkbench.user.UserRegistry
 import org.springframework.beans.factory.annotation.Autowired
@@ -25,12 +25,12 @@ import kotlin.test.assertTrue
 class ServiceApiKeyApiTest @Autowired constructor(
     private val mockMvc: MockMvc,
     private val users: UserRegistry,
-    private val tokens: TokenService,
+    private val accessTokens: TestAccessTokens,
     private val jdbc: JdbcTemplate,
 ) : IntegrationTest() {
     private fun token(): String {
         val user = users.resolveOrRegister(RegisterIdentityCommand.of("https://accounts.google.com", UUID.randomUUID().toString(), "사용자", null))
-        return tokens.issueAccessToken(user.uuid, user.displayName).accessToken
+        return accessTokens.issue(user.uuid)
     }
 
     private fun workspace(token: String): String {

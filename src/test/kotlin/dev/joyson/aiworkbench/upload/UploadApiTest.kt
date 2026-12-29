@@ -1,7 +1,7 @@
 package dev.joyson.aiworkbench.upload
 
 import dev.joyson.aiworkbench.IntegrationTest
-import dev.joyson.aiworkbench.auth.application.TokenService
+import dev.joyson.aiworkbench.TestAccessTokens
 import dev.joyson.aiworkbench.storage.BlobKey
 import dev.joyson.aiworkbench.storage.FileStorage
 import dev.joyson.aiworkbench.storage.PresignedUploadIssuer
@@ -43,7 +43,7 @@ import kotlin.test.assertTrue
 @Import(UploadApiTest.SigningConfig::class)
 class UploadApiTest @Autowired constructor(
     private val mockMvc: MockMvc,
-    private val tokenService: TokenService,
+    private val accessTokens: TestAccessTokens,
     private val userRegistry: UserRegistry,
     private val workspaces: WorkspaceRegistry,
     private val jsonMapper: JsonMapper,
@@ -57,7 +57,7 @@ class UploadApiTest @Autowired constructor(
             displayName = "upload-owner", email = "upload@example.com",
         ))
     }
-    private val token by lazy { tokenService.issueAccessToken(user.uuid, user.displayName).accessToken }
+    private val token by lazy { accessTokens.issue(user.uuid) }
     private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0)
     private val digest = Sha256.of(png)
 

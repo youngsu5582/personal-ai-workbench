@@ -64,7 +64,7 @@ class MyApiTest @Autowired constructor(...) : IntegrationTest()
 ```
 
 상속하지 않는 것은 이유가 있을 때뿐이다 — 빈 DB 가 필요한 `SchemaMigrationTest`,
-실제 포트가 필요한 `HandoffErrorStatusTest`, JSON 매핑만 보는 `ImageSizeTest`.
+실제 포트가 필요한 `UnauthenticatedStatusTest`, JSON 매핑만 보는 `ImageSizeTest`.
 Gradle은 passed/skipped/failed 이벤트와 전체 예외를 출력한다.
 
 ### 4. 설정 파일
@@ -73,10 +73,10 @@ Gradle은 passed/skipped/failed 이벤트와 전체 예외를 출력한다.
 |---|---|---|
 | `application.yaml` | 공통. 반드시 있어야 할 값에는 **기본값을 두지 않는다** | ✓ |
 | `application-local.yaml` | 로컬의 비밀 아닌 값 (DB 주소, 쿠키, 로그 레벨) | ✓ |
-| `.env` | 비밀만 (client secret, jwt secret, allowlist) | ✗ |
+| `.env` | 비밀만 (client secret, allowlist) | ✗ |
 
 기본값을 두면 배포에서 환경변수를 빠뜨렸을 때 조용히 로컬 설정으로 뜬다.
-특히 `jwt-secret`은 어디에도 기본값이 없다 — 두면 저장소에 공개된 키로 서명하게 된다.
+특히 인가 서버의 서명 키는 어디에도 기본값이 없다 — 두면 저장소에 공개된 키로 서명하게 된다.
 
 `local` 프로필은 `bootRun`만 켠다. jar로 뜨는 배포에는 붙지 않으므로,
 환경변수가 없으면 로컬 값으로 뜨는 것이 아니라 기동에 실패한다.
@@ -729,7 +729,6 @@ cp .env.example .env   # .env 는 gitignore 된다
 ```bash
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
-AUTH_JWT_SECRET=$(openssl rand -base64 48)   # HS256, 최소 32바이트
 AUTH_CONSOLE_CLIENT_SECRET=$(openssl rand -hex 32)   # 콘솔 백엔드가 인가 서버에 내는 비밀값, 최소 32자. 16진수로 만든다 — base64 의 + · / 는 Basic 인증에서 인코딩이 필요하다
 AUTH_ALLOWED_EMAILS=me@example.com           # 비우면 누구나 로그인된다
 ```
@@ -745,19 +744,21 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out var/keys/auths
 
 ### 3. 확인
 
-`http://localhost:8080` 의 Auth Playground에서 로그인 → 발급된 토큰의 claim 확인 → `GET /api/me` 호출까지 한 페이지에서 된다.
+`http://localhost:8080` 에서 "Google로 로그인" 하면 콘솔이 열린다. 새로고침해도 로그인이 이어진다.
 
 ```text
-브라우저 → /oauth2/authorization/google
-        → Google 동의
-        → /login/oauth2/code/google   (Spring이 code 교환·ID token 검증·userinfo 조회)
-        → (issuer, subject) 로 User 해석 또는 신규 등록
-        → 내 access token 발급 → 60초짜리 HttpOnly 쿠키로 전달
-        → 페이지가 GET /auth/handoff 로 한 번 교환 (이후 토큰은 메모리에만)
-        → Authorization: Bearer <token> 으로 /api/me
+브라우저 → /auth/session/login        (콘솔 백엔드: state · PKCE 원문을 세션에 두고 인가 엔드포인트로)
+        → /oauth2/authorize           (인가 서버: 로그인 전이면 Google 로)
+        → Google 동의 → /login/oauth2/code/google   (Spring 이 Google 의 code 교환 · ID token 검증)
+        → (issuer, subject) 로 User 해석 또는 신규 등록 → 인가 요청으로 돌아와 인가 코드 발급
+        → /auth/session/callback      (콘솔 백엔드: 코드를 토큰으로 바꿔 리프레시 토큰을 HttpOnly 쿠키로)
+        → /                           (콘솔: POST /auth/session/refresh 로 접근 토큰을 받는다)
+        → Authorization: Bearer <token> 으로 /api/me   (API: 인가 서버의 공개키로 검증)
 ```
 
-토큰은 URL에도 localStorage에도 저장하지 않는다. 새로고침하면 사라지는 것이 정상이다.
+접근 토큰은 메모리에만, 리프레시 토큰은 스크립트가 읽지 못하는 쿠키에만 둔다.
+쿠키 속성 · 회전 · 로그아웃은 `node scripts/console-session.cjs` 가 실제 브라우저에서 따라간다 — 뜬 창에서 Google 로그인만 하면 된다(먼저 `cd frontend && npm ci`).
+스크립트로 API 를 부를 때의 토큰은 `scripts/dev-token.sh` 가 로컬 서명 키로 만든다.
 
 ## 생성 템플릿
 

@@ -1,7 +1,7 @@
 package dev.joyson.aiworkbench.usage
 
 import dev.joyson.aiworkbench.IntegrationTest
-import dev.joyson.aiworkbench.auth.application.TokenService
+import dev.joyson.aiworkbench.TestAccessTokens
 import dev.joyson.aiworkbench.usage.application.ProviderCallPricingWorker
 import dev.joyson.aiworkbench.usage.domain.ModelPriceBook
 import dev.joyson.aiworkbench.usage.domain.PriceRates
@@ -27,7 +27,7 @@ import kotlin.test.Test
  */
 class UsageApiTest @Autowired constructor(
     private val mockMvc: MockMvc,
-    private val tokenService: TokenService,
+    private val accessTokens: TestAccessTokens,
     private val userRegistry: UserRegistry,
     private val workspaces: WorkspaceRegistry,
     private val recorder: ProviderCallRecorder,
@@ -50,7 +50,7 @@ class UsageApiTest @Autowired constructor(
                 email = "$subject@example.com",
             ),
         )
-        return Owner(user.uuid, tokenService.issueAccessToken(user.uuid, user.displayName).accessToken)
+        return Owner(user.uuid, accessTokens.issue(user.uuid))
     }
 
     private fun record(

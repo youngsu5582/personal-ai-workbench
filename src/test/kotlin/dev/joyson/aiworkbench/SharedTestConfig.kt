@@ -1,5 +1,7 @@
 package dev.joyson.aiworkbench
 
+import dev.joyson.aiworkbench.auth.AuthProperties
+import dev.joyson.aiworkbench.authserver.config.SigningKey
 import dev.joyson.aiworkbench.console.config.ConsoleProperties
 import dev.joyson.aiworkbench.console.domain.AuthorizationServer
 import dev.joyson.aiworkbench.console.infrastructure.HttpAuthorizationServer
@@ -27,6 +29,8 @@ import org.springframework.http.client.ClientHttpRequestFactory
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.client.MockMvcClientHttpRequestFactory
 import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestOperations
+import org.springframework.web.client.RestTemplate
 
 /**
  * 통합 테스트가 공유하는 바깥 세계.
@@ -91,20 +95,30 @@ class SharedTestConfig {
     /**
      * 콘솔 백엔드는 인가 서버를 HTTP 로 부른다. 테스트는 포트를 열지 않으므로 같은 컨텍스트의 MockMvc 로 보낸다 —
      * 요청은 인가 서버의 필터 체인을 실제로 지나고, 테스트의 트랜잭션 안에서 돈다.
-     *
-     * MockMvc 는 컨텍스트가 다 뜬 뒤에 만들어지므로 요청할 때 꺼낸다.
      */
     @Bean
     @Primary
     fun authorizationServerOverMockMvc(mockMvc: ObjectProvider<MockMvc>, properties: ConsoleProperties): AuthorizationServer {
-        val requestFactory = ClientHttpRequestFactory { uri, method ->
-            MockMvcClientHttpRequestFactory(mockMvc.getObject()).createRequest(uri, method)
-        }
         val restClient = RestClient.builder()
             .baseUrl(properties.authorizationServerUri)
-            .requestFactory(requestFactory)
+            .requestFactory(overMockMvc(mockMvc))
             .build()
         return HttpAuthorizationServer(restClient, properties.client.id, properties.client.secret, properties.client.redirectUri)
+    }
+
+    /** API 가 공개키(JWKS)를 받는 요청도 같은 이유로 MockMvc 로 보낸다. 인가 서버의 JWKS 엔드포인트를 실제로 지난다. */
+    @Bean
+    @Primary
+    fun jwkSetClientOverMockMvc(mockMvc: ObjectProvider<MockMvc>): RestOperations = RestTemplate(overMockMvc(mockMvc))
+
+    /** API 테스트가 쓰는 접근 토큰. 인가 서버와 같은 키로 서명한다. */
+    @Bean
+    fun testAccessTokens(signingKey: SigningKey, auth: AuthProperties): TestAccessTokens =
+        TestAccessTokens(signingKey, issuer = auth.issuer, audience = auth.audience)
+
+    /** MockMvc 는 컨텍스트가 다 뜬 뒤에 만들어지므로 요청할 때 꺼낸다. */
+    private fun overMockMvc(mockMvc: ObjectProvider<MockMvc>) = ClientHttpRequestFactory { uri, method ->
+        MockMvcClientHttpRequestFactory(mockMvc.getObject()).createRequest(uri, method)
     }
 
     /** 테스트가 실제 디스크에 파일을 남기지 않게 한다. */
